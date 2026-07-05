@@ -1,1 +1,87 @@
-# voicebook-tools
+# Voicebook Tools
+
+Current app version: `1.0.0`
+
+Native macOS audio utility for:
+
+- drag-and-drop batch import of audio files
+- renaming exported files
+- embedding the new name into the exported file `title` metadata
+- loudness matching with Adobe Audition-like defaults
+- MP3 export with configurable bitrate, including `64 kbps`
+- mono or stereo export
+- built-in file analyzer for codec, duration, sample rate, channels, bitrate, integrated LUFS and true peak
+- saving and reusing loudness presets
+- saving and reopening the current project
+
+## Requirements
+
+- macOS 14+
+- Xcode 26.1+ or Swift 6.3+
+- `ffmpeg` installed on the build machine so the bundling script can embed `ffmpeg` and `ffprobe`
+
+Install `ffmpeg` on the build machine with Homebrew:
+
+```bash
+brew install ffmpeg
+```
+
+## Run
+
+Open the package in Xcode and run the `voicebook-tools` target, or use:
+
+```bash
+swift run
+```
+
+## Build `.app`
+
+To build a standalone macOS app bundle:
+
+```bash
+chmod +x scripts/build-app.sh
+./scripts/build-app.sh
+```
+
+To build with a custom bundle build number:
+
+```bash
+APP_BUILD_VERSION=2 ./scripts/build-app.sh
+```
+
+The generated app will be placed at:
+
+```bash
+dist/Voicebook Tools.app
+```
+
+The generated `.app` already contains `ffmpeg`, `ffprobe`, and the required Homebrew dynamic libraries, so the target Mac does not need a separate install.
+
+## Loudness Defaults
+
+The default preset matches the values from the Adobe Audition screenshot:
+
+- Match to: `ITU-R BS.1770-3 Loudness`
+- Target Loudness: `-21 LUFS`
+- Tolerance: `0.5 LU`
+- Max True Peak: `-3 dBTP`
+- Use True Peak Limiting: enabled
+- Look-Ahead Time: `12 ms`
+- Release Time: `200 ms`
+
+## Loudness Processing
+
+- Export uses a two-pass loudness workflow to get closer to Adobe Audition Match Loudness behavior.
+- `Tolerance` is treated as a loudness acceptance window around the target LUFS, not as an LRA target.
+- If a file is already within tolerance, the app skips extra loudness correction and only applies true-peak limiting when enabled.
+- True-peak limiting uses `ffmpeg`'s `alimiter`, driven by the configured `Look-Ahead Time` and `Release Time`.
+
+## Notes
+
+- Export keeps the original file extension and chooses a reasonable codec for that format.
+- You can also force export to `MP3` or `WAV`; MP3 uses `libmp3lame` and supports low bitrates.
+- Default export is `MP3`, `64 kbps`, `Mono`.
+- Loudness presets now store both loudness settings and export settings.
+- The analyzer reads technical properties with bundled `ffprobe` and measures whole-file loudness with bundled `ffmpeg loudnorm`.
+- Presets are stored in `~/Library/Application Support/VoicebookTools/loudness-presets.json`.
+- Project save uses JSON content with a `.voicebookproject` filename convention.
