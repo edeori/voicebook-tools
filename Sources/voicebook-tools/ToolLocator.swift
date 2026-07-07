@@ -62,18 +62,27 @@ enum ToolLocator {
         return bundledToolURL(named: tool)?.path == url.path ? nil : url
     }
 
-    static func processEnvironment() -> [String: String] {
+    static func processEnvironment(for toolURL: URL) -> [String: String] {
         var environment = ProcessInfo.processInfo.environment
-        if let frameworksPath = Bundle.main.privateFrameworksURL?.path {
+        // The bundled dylibs are only guaranteed to match the bundled ffmpeg/ffprobe
+        // build; injecting them into an external (e.g. Homebrew) tool can break it.
+        if isBundledTool(toolURL), let frameworksPath = Bundle.main.privateFrameworksURL?.path {
             environment["DYLD_LIBRARY_PATH"] = frameworksPath
         }
         return environment
     }
 
+    private static func isBundledTool(_ toolURL: URL) -> Bool {
+        guard let resourceURL = Bundle.main.resourceURL else {
+            return false
+        }
+        return toolURL.path.hasPrefix(resourceURL.path + "/")
+    }
+
     static func isResponsive(toolURL: URL, timeout: TimeInterval = 3) -> Bool {
         let process = Process()
         process.executableURL = toolURL
-        process.environment = processEnvironment()
+        process.environment = processEnvironment(for: toolURL)
         process.arguments = ["-version"]
         process.standardOutput = Pipe()
         process.standardError = Pipe()

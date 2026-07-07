@@ -32,6 +32,7 @@ import Testing
         settings: .auditionDefault,
         exportSettings: .default,
         measurement: measurement,
+        sourceSampleRate: 44100,
         outputURL: URL(fileURLWithPath: "/tmp/Renamed File.wav")
     )
 
@@ -40,6 +41,110 @@ import Testing
     let filter = args[args.firstIndex(of: "-af")! + 1]
     #expect(filter.contains("loudnorm=I="))
     #expect(filter.contains("alimiter=limit="))
+}
+
+@Test func loudnessCorrectionRestoresSourceSampleRate() async throws {
+    let processor = AudioProcessor()
+    let item = AudioItem(sourceURL: URL(fileURLWithPath: "/tmp/source.wav"))
+    let measurement = LoudnormMeasurement(
+        inputIntegrated: "-30.0",
+        inputLRA: "5.0",
+        inputTP: "-6.0",
+        inputThreshold: "-40.0",
+        targetOffset: "9.0"
+    )
+
+    let args = processor.ffmpegArguments(
+        for: item,
+        inputURL: URL(fileURLWithPath: "/tmp/source.wav"),
+        settings: .auditionDefault,
+        exportSettings: ExportSettings(format: .wav, bitrateKbps: 64, channelMode: .mono),
+        measurement: measurement,
+        sourceSampleRate: 48000,
+        outputURL: URL(fileURLWithPath: "/tmp/output.wav")
+    )
+
+    let sampleRateIndex = try #require(args.firstIndex(of: "-ar"))
+    #expect(args[sampleRateIndex + 1] == "48000")
+}
+
+@Test func outputSampleRateClampsToMp3SupportedRates() async throws {
+    let processor = AudioProcessor()
+
+    #expect(processor.outputSampleRate(sourceSampleRate: 44100, outputExtension: "mp3") == 44100)
+    #expect(processor.outputSampleRate(sourceSampleRate: 96000, outputExtension: "mp3") == 48000)
+    #expect(processor.outputSampleRate(sourceSampleRate: 192000, outputExtension: "mp3") == 48000)
+    #expect(processor.outputSampleRate(sourceSampleRate: 96000, outputExtension: "wav") == 96000)
+    #expect(processor.outputSampleRate(sourceSampleRate: nil, outputExtension: "mp3") == 44100)
+    #expect(processor.outputSampleRate(sourceSampleRate: nil, outputExtension: "wav") == 44100)
+}
+
+@Test func loudnormRelaxesTruePeakCeilingWhenLimiterHandlesPeaks() async throws {
+    let processor = AudioProcessor()
+    let item = AudioItem(sourceURL: URL(fileURLWithPath: "/tmp/source.wav"))
+    let measurement = LoudnormMeasurement(
+        inputIntegrated: "-30.0",
+        inputLRA: "5.0",
+        inputTP: "-6.0",
+        inputThreshold: "-40.0",
+        targetOffset: "9.0"
+    )
+
+    var limiterOn = LoudnessSettings.auditionDefault
+    limiterOn.useTruePeakLimiting = true
+    let limiterOnArgs = processor.ffmpegArguments(
+        for: item,
+        inputURL: URL(fileURLWithPath: "/tmp/source.wav"),
+        settings: limiterOn,
+        exportSettings: .default,
+        measurement: measurement,
+        sourceSampleRate: 44100,
+        outputURL: URL(fileURLWithPath: "/tmp/output.mp3")
+    )
+    let limiterOnFilter = limiterOnArgs[limiterOnArgs.firstIndex(of: "-af")! + 1]
+    #expect(limiterOnFilter.contains(":TP=0.0:"))
+    #expect(limiterOnFilter.contains("alimiter"))
+
+    var limiterOff = LoudnessSettings.auditionDefault
+    limiterOff.useTruePeakLimiting = false
+    let limiterOffArgs = processor.ffmpegArguments(
+        for: item,
+        inputURL: URL(fileURLWithPath: "/tmp/source.wav"),
+        settings: limiterOff,
+        exportSettings: .default,
+        measurement: measurement,
+        sourceSampleRate: 44100,
+        outputURL: URL(fileURLWithPath: "/tmp/output.mp3")
+    )
+    let limiterOffFilter = limiterOffArgs[limiterOffArgs.firstIndex(of: "-af")! + 1]
+    #expect(limiterOffFilter.contains(":TP=-3.0:"))
+    #expect(!limiterOffFilter.contains("alimiter"))
+}
+
+@Test func collidingOutputNamesGetUniqueSuffixes() async throws {
+    let processor = AudioProcessor()
+    var first = AudioItem(sourceURL: URL(fileURLWithPath: "/tmp/a.wav"))
+    first.outputIndex = "01"
+    first.outputName = "Chapter"
+    var second = AudioItem(sourceURL: URL(fileURLWithPath: "/tmp/b.wav"))
+    second.outputIndex = "01"
+    second.outputName = "Chapter"
+    var third = AudioItem(sourceURL: URL(fileURLWithPath: "/tmp/c.wav"))
+    third.outputIndex = "01"
+    third.outputName = "chapter"
+
+    let request = ExportRequest(
+        items: [first, second, third],
+        settings: .auditionDefault,
+        exportSettings: .default,
+        outputDirectory: URL(fileURLWithPath: "/tmp/out", isDirectory: true)
+    )
+
+    let urls = processor.resolvedOutputURLs(for: request)
+    #expect(urls.count == 3)
+    #expect(urls[0].lastPathComponent == "01_Chapter.mp3")
+    #expect(urls[1].lastPathComponent == "01_Chapter-2.mp3")
+    #expect(Set(urls.map { $0.lastPathComponent.lowercased() }).count == 3)
 }
 
 @Test func exportedLabelIncludesEditableIndexPrefix() async throws {
@@ -67,6 +172,7 @@ import Testing
             inputThreshold: "-40.0",
             targetOffset: "9.0"
         ),
+        sourceSampleRate: 44100,
         outputURL: URL(fileURLWithPath: "/tmp/output.mp3")
     )
 
@@ -128,17 +234,42 @@ import Testing
     #expect(processor.exportTimeout(forDuration: 60 * 60 * 3) == 7200)
 }
 
-@Test func exportProgressFractionMatchesCurrentItem() async throws {
+@Test func exportProgressCombinesCompletedAndActiveFractions() async throws {
     let progress = ExportProgress(
-        currentIndex: 2,
+        completedCount: 2,
         totalCount: 4,
-        currentFileName: "voice.wav",
-        phase: "Normalizing and exporting"
+        activeFileNames: ["voice.wav"],
+        phase: "Normalizing and exporting",
+        activeFraction: 0.5
     )
 
-    #expect(progress.fractionCompleted == 0.5)
+    #expect(progress.fractionCompleted == 0.625)
+    #expect(progress.countText == "2/4")
     #expect(progress.detailText.contains("2/4"))
     #expect(progress.detailText.contains("voice.wav"))
+}
+
+@Test func ffmpegProgressParserReadsLatestOutTime() async throws {
+    let output = """
+    frame=0
+    out_time_us=1500000
+    progress=continue
+    out_time_us=4250000
+    progress=continue
+    """
+
+    #expect(FFmpegProgress.latestOutTimeSeconds(from: output) == 4.25)
+    #expect(FFmpegProgress.latestOutTimeSeconds(from: "out_time_us=N/A\n") == nil)
+    #expect(FFmpegProgress.latestOutTimeSeconds(from: "") == nil)
+}
+
+@Test func staleAnalysisIsDetectedByModificationDate() async throws {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+
+    #expect(AudioAnalysis.isSameSourceVersion(base, base.addingTimeInterval(0.0001)))
+    #expect(!AudioAnalysis.isSameSourceVersion(base, base.addingTimeInterval(5)))
+    #expect(!AudioAnalysis.isSameSourceVersion(nil, base))
+    #expect(!AudioAnalysis.isSameSourceVersion(base, nil))
 }
 
 @Test func measurementWithinToleranceSkipsLoudnormButKeepsLimiter() async throws {
@@ -158,12 +289,14 @@ import Testing
         settings: .auditionDefault,
         exportSettings: .default,
         measurement: measurement,
+        sourceSampleRate: 44100,
         outputURL: URL(fileURLWithPath: "/tmp/output.mp3")
     )
 
     let filter = args[args.firstIndex(of: "-af")! + 1]
     #expect(!filter.contains("loudnorm"))
     #expect(filter.contains("alimiter"))
+    #expect(!args.contains("-ar"))
 }
 
 @Test func stagingPolicySkipsExfatButStagesFatAndNtfs() async throws {

@@ -21,6 +21,7 @@ final class AppViewModel: ObservableObject {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var analysisTask: Task<Void, Never>?
+    private var exportTask: Task<Void, Never>?
     private var analysisRunID = UUID()
     private var analysisQueueIDs: [UUID] = []
     private var analysisPendingIDs: Set<UUID> = []
@@ -76,7 +77,7 @@ final class AppViewModel: ObservableObject {
         let preset = LoudnessPreset(name: name, settings: settings, exportSettings: exportSettings)
         presets.append(preset)
         selectedPresetID = preset.id
-        try? presetStore.save(presets)
+        persistPresets()
     }
 
     func overwriteSelectedPreset() {
@@ -85,14 +86,22 @@ final class AppViewModel: ObservableObject {
         }
         presets[index].settings = settings
         presets[index].exportSettings = exportSettings
-        try? presetStore.save(presets)
+        persistPresets()
     }
 
     func deleteSelectedPreset() {
         guard let selectedPresetID else { return }
         presets.removeAll { $0.id == selectedPresetID }
         self.selectedPresetID = nil
-        try? presetStore.save(presets)
+        persistPresets()
+    }
+
+    private func persistPresets() {
+        do {
+            try presetStore.save(presets)
+        } catch {
+            lastErrorMessage = "Could not save presets: \(error.localizedDescription)"
+        }
     }
 
     func saveProject() {
@@ -155,9 +164,9 @@ final class AppViewModel: ObservableObject {
         guard panel.runModal() == .OK, let outputURL = panel.url else { return }
         processingState = .running
         exportProgress = ExportProgress(
-            currentIndex: 0,
+            completedCount: 0,
             totalCount: audioItems.count,
-            currentFileName: "",
+            activeFileNames: [],
             phase: "Preparing export"
         )
 
@@ -168,28 +177,42 @@ final class AppViewModel: ObservableObject {
             outputDirectory: outputURL
         )
         let processor = self.processor
-        Task {
+        exportTask = Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
-                    try processor.process(request: request) { progress in
-                        Task { @MainActor in
-                            self.exportProgress = progress
-                        }
+                let summary = try await processor.process(request: request) { progress in
+                    Task { @MainActor in
+                        self.exportProgress = progress
                     }
-                }.value
+                }
                 exportProgress = ExportProgress(
-                    currentIndex: audioItems.count,
-                    totalCount: audioItems.count,
-                    currentFileName: "",
+                    completedCount: summary.exportedCount,
+                    totalCount: request.items.count,
+                    activeFileNames: [],
                     phase: "Completed"
                 )
-                processingState = .completed
+                if summary.failures.isEmpty {
+                    processingState = .completed
+                } else {
+                    let details = summary.failures
+                        .map { "\($0.fileName): \($0.message)" }
+                        .joined(separator: "\n")
+                    lastErrorMessage = "\(summary.failures.count) of \(request.items.count) file(s) failed to export:\n\(details)"
+                    processingState = .failed("\(summary.failures.count) of \(request.items.count) file(s) failed")
+                }
+            } catch is CancellationError {
+                exportProgress = nil
+                processingState = .cancelled
             } catch {
                 exportProgress = nil
                 lastErrorMessage = error.localizedDescription
                 processingState = .failed(error.localizedDescription)
             }
+            exportTask = nil
         }
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
     }
 
     func analyzeAllFiles() {
@@ -208,24 +231,25 @@ final class AppViewModel: ObservableObject {
 
         Task {
             for item in itemsToScan {
-                let result = await Task.detached(priority: .userInitiated) {
-                    try? analyzer.analyzeFilePropertiesOnly(url: item.sourceURL)
-                }.value
+                let result = try? await analyzer.analyzeFilePropertiesOnly(url: item.sourceURL)
 
                 if let itemIndex = audioItems.firstIndex(where: { $0.id == item.id }),
                    let result {
                     let existing = audioItems[itemIndex].analysis
+                    // Drop stale loudness values when the file changed since they were measured.
+                    let loudnessIsCurrent = AudioAnalysis.isSameSourceVersion(existing?.sourceModifiedAt, result.sourceModifiedAt)
                     audioItems[itemIndex].analysis = AudioAnalysis(
                         durationSeconds: result.durationSeconds,
                         sampleRate: result.sampleRate,
                         channels: result.channels,
                         bitrate: result.bitrate,
                         codec: result.codec,
-                        integratedLUFS: existing?.integratedLUFS,
-                        truePeakDBTP: existing?.truePeakDBTP,
-                        loudnessRangeLU: existing?.loudnessRangeLU,
-                        thresholdDB: existing?.thresholdDB,
-                        targetOffsetDB: existing?.targetOffsetDB
+                        integratedLUFS: loudnessIsCurrent ? existing?.integratedLUFS : nil,
+                        truePeakDBTP: loudnessIsCurrent ? existing?.truePeakDBTP : nil,
+                        loudnessRangeLU: loudnessIsCurrent ? existing?.loudnessRangeLU : nil,
+                        thresholdDB: loudnessIsCurrent ? existing?.thresholdDB : nil,
+                        targetOffsetDB: loudnessIsCurrent ? existing?.targetOffsetDB : nil,
+                        sourceModifiedAt: result.sourceModifiedAt
                     )
                 }
             }
@@ -284,19 +308,18 @@ final class AppViewModel: ObservableObject {
                 currentAnalyzingID = item.id
                 updateAnalysisProgress(phase: "Measuring LUFS / TP", currentFileName: item.displayName)
 
-                let result: (UUID, AudioAnalysis?, String?) = await Task.detached(priority: .userInitiated) {
+                let result: (UUID, AudioAnalysis?, String?)
+                do {
+                    let analysis = try await analyzer.analyze(url: item.sourceURL)
+                    result = (item.id, analysis, String?.none)
+                } catch {
                     do {
-                        let analysis = try analyzer.analyze(url: item.sourceURL)
-                        return (item.id, analysis, String?.none)
+                        let analysis = try await analyzer.analyzeFilePropertiesOnly(url: item.sourceURL)
+                        result = (item.id, analysis, String?.some(error.localizedDescription))
                     } catch {
-                        do {
-                            let analysis = try analyzer.analyzeFilePropertiesOnly(url: item.sourceURL)
-                            return (item.id, analysis, String?.some(error.localizedDescription))
-                        } catch {
-                            return (item.id, AudioAnalysis?.none, String?.some(error.localizedDescription))
-                        }
+                        result = (item.id, AudioAnalysis?.none, String?.some(error.localizedDescription))
                     }
-                }.value
+                }
 
                 if Task.isCancelled { break }
 

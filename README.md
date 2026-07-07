@@ -74,7 +74,17 @@ The default preset matches the values from the Adobe Audition screenshot:
 - Export uses a two-pass loudness workflow to get closer to Adobe Audition Match Loudness behavior.
 - `Tolerance` is treated as a loudness acceptance window around the target LUFS, not as an LRA target.
 - If a file is already within tolerance, the app skips extra loudness correction and only applies true-peak limiting when enabled.
-- True-peak limiting uses `ffmpeg`'s `alimiter`, driven by the configured `Look-Ahead Time` and `Release Time`.
+- True-peak limiting uses `ffmpeg`'s `alimiter`, driven by the configured `Look-Ahead Time` and `Release Time`. When the limiter is enabled, `loudnorm`'s own true-peak ceiling is relaxed so peaks are limited once (by the limiter) instead of twice.
+- The export restores the source sample rate after `loudnorm` (which internally works at 192 kHz); MP3 output clamps to the nearest encoder-supported rate.
+
+## Export Behavior
+
+- Files are exported several at a time in parallel (up to 4, based on CPU core count).
+- A failing file does not stop the batch; failures are collected and shown together at the end.
+- A running export can be cancelled from the progress banner; partial output files are removed.
+- Output name collisions get a numeric suffix (`name-2.mp3`) instead of silently overwriting.
+- Cached loudness measurements are reused only if the source file has not changed since analysis (tracked via modification date).
+- The progress bar tracks within-file progress from ffmpeg, not just the file count.
 
 ## Notes
 
@@ -82,6 +92,6 @@ The default preset matches the values from the Adobe Audition screenshot:
 - You can also force export to `MP3` or `WAV`; MP3 uses `libmp3lame` and supports low bitrates.
 - Default export is `MP3`, `64 kbps`, `Mono`.
 - Loudness presets now store both loudness settings and export settings.
-- The analyzer reads technical properties with bundled `ffprobe` and measures whole-file loudness with bundled `ffmpeg loudnorm`.
+- The analyzer reads technical properties with bundled `ffprobe` and measures whole-file loudness with bundled `ffmpeg loudnorm`. If a bundled tool is missing or unresponsive, the app falls back to a Homebrew/system install.
 - Presets are stored in `~/Library/Application Support/VoicebookTools/loudness-presets.json`.
 - Project save uses JSON content with a `.voicebookproject` filename convention.

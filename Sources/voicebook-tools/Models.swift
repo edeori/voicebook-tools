@@ -56,6 +56,13 @@ struct AudioAnalysis: Codable, Equatable {
     var loudnessRangeLU: Double?
     var thresholdDB: Double?
     var targetOffsetDB: Double?
+    var sourceModifiedAt: Date? = nil
+
+    /// JSON roundtrips can lose sub-second precision, so compare with a tolerance.
+    static func isSameSourceVersion(_ lhs: Date?, _ rhs: Date?) -> Bool {
+        guard let lhs, let rhs else { return false }
+        return abs(lhs.timeIntervalSince(rhs)) < 1
+    }
 
     var durationText: String {
         let totalSeconds = Int(durationSeconds.rounded())
@@ -228,6 +235,7 @@ enum ProcessingState: Equatable {
     case idle
     case running
     case completed
+    case cancelled
     case failed(String)
 
     var isRunning: Bool {
@@ -245,25 +253,48 @@ enum ProcessingState: Equatable {
             return "Processing"
         case .completed:
             return "Finished"
+        case .cancelled:
+            return "Cancelled"
         case .failed(let message):
             return "Failed: \(message)"
         }
     }
 }
 
+struct ExportFileFailure: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let fileName: String
+    let message: String
+}
+
+struct ExportSummary: Equatable, Sendable {
+    var exportedCount: Int
+    var failures: [ExportFileFailure]
+}
+
 struct ExportProgress: Equatable {
-    var currentIndex: Int
+    var completedCount: Int
     var totalCount: Int
-    var currentFileName: String
+    var activeFileNames: [String]
     var phase: String
+    /// Sum of the in-flight files' partial progress (0..1 each).
+    var activeFraction: Double = 0
 
     var fractionCompleted: Double {
         guard totalCount > 0 else { return 0 }
-        return Double(currentIndex) / Double(totalCount)
+        return min(1, (Double(completedCount) + activeFraction) / Double(totalCount))
+    }
+
+    var countText: String {
+        "\(completedCount)/\(totalCount)"
+    }
+
+    var currentFileName: String {
+        activeFileNames.joined(separator: ", ")
     }
 
     var detailText: String {
-        "\(currentIndex)/\(totalCount) - \(phase): \(currentFileName)"
+        "\(countText) - \(phase): \(currentFileName)"
     }
 }
 

@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:voicebook-tools}",
+            "name": "Debug voicebook-tools",
+            "target": "voicebook-tools",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug voicebook-tools"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:voicebook-tools}",
+            "name": "Release voicebook-tools",
+            "target": "voicebook-tools",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release voicebook-tools"
+        }
+    ]
+}

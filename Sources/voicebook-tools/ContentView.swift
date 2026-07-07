@@ -340,8 +340,11 @@ struct ContentView: View {
                 Text("Export in Progress")
                     .font(.headline)
                 Spacer()
-                Text("\(progress.currentIndex)/\(progress.totalCount)")
+                Text(progress.countText)
                     .foregroundStyle(.secondary)
+                Button("Cancel") {
+                    viewModel.cancelExport()
+                }
             }
 
             ProgressView(value: progress.fractionCompleted)
