@@ -20,6 +20,14 @@ ICON_SOURCE="$ROOT_DIR/assets/app-icon-source.png"
 ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
 ICON_ICNS="$RESOURCES_DIR/AppIcon.icns"
 DOWNLOAD_ARCHIVE_DIR="$DIST_DIR/tool-downloads"
+ENTITLEMENTS_PATH="$ROOT_DIR/scripts/entitlements.plist"
+
+# Developer ID signing so the built app passes Gatekeeper without an "unidentified
+# developer" warning. Override any of these via env vars if the identity/profile differs.
+DEVELOPER_ID_IDENTITY="${DEVELOPER_ID_IDENTITY:-Developer ID Application: Márton Ferenczi (Y8272MS92K)}"
+TEAM_ID="${TEAM_ID:-Y8272MS92K}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-voicebook-notary}"
+SKIP_NOTARIZE="${SKIP_NOTARIZE:-0}"
 
 if [[ ! -f "$VERSION_FILE" ]]; then
   echo "Version file not found at: $VERSION_FILE" >&2
@@ -51,7 +59,7 @@ download_static_tool() {
   fi
 
   xattr -cr "$binary_path" || true
-  codesign --force --sign - "$binary_path" >/dev/null 2>&1 || true
+  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_IDENTITY" "$binary_path"
   cp "$binary_path" "$TOOLS_DIR/$tool_name"
   chmod +x "$TOOLS_DIR/$tool_name"
 }
@@ -136,8 +144,31 @@ cat > "$PLIST_PATH" <<PLIST
 </plist>
 PLIST
 
-echo "==> Ad-hoc codesigning app bundle"
-codesign --force --deep --sign - "$APP_DIR"
+echo "==> Codesigning app bundle with Developer ID"
+codesign --force --deep --options runtime --timestamp \
+  --entitlements "$ENTITLEMENTS_PATH" \
+  --sign "$DEVELOPER_ID_IDENTITY" "$APP_DIR"
+
+if [[ "$SKIP_NOTARIZE" == "1" ]]; then
+  echo "==> Skipping notarization (SKIP_NOTARIZE=1)"
+else
+  NOTARIZE_ZIP="$DIST_DIR/$APP_NAME.zip"
+
+  echo "==> Zipping app for notarization"
+  rm -f "$NOTARIZE_ZIP"
+  ditto -c -k --keepParent "$APP_DIR" "$NOTARIZE_ZIP"
+
+  echo "==> Submitting to Apple notary service (profile: $NOTARY_PROFILE)"
+  xcrun notarytool submit "$NOTARIZE_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+
+  echo "==> Stapling notarization ticket"
+  xcrun stapler staple "$APP_DIR"
+
+  rm -f "$NOTARIZE_ZIP"
+fi
+
+echo "==> Verifying Gatekeeper acceptance"
+spctl --assess --type execute --verbose "$APP_DIR" || echo "spctl check failed — investigate before distributing."
 
 echo "==> Build complete"
 echo "App bundle: $APP_DIR"

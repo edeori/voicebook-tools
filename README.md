@@ -18,9 +18,10 @@ Native macOS audio utility for:
 
 - macOS 14+
 - Xcode 26.1+ or Swift 6.3+
-- `ffmpeg` installed on the build machine so the bundling script can embed `ffmpeg` and `ffprobe`
 
-Install `ffmpeg` on the build machine with Homebrew:
+`./scripts/build-app.sh` downloads its own static `ffmpeg`/`ffprobe` binaries and embeds them in the `.app`, so nothing extra needs to be installed on the build machine or the target Mac to use the packaged app.
+
+`ffmpeg`/`ffprobe` from Homebrew are only needed if running via `swift run` in dev mode (no `.app` bundle to embed tools in, so [ToolLocator](Sources/voicebook-tools/ToolLocator.swift) falls back to `/opt/homebrew/bin`):
 
 ```bash
 brew install ffmpeg
@@ -56,6 +57,31 @@ dist/Voicebook Tools.app
 ```
 
 The generated `.app` already contains `ffmpeg`, `ffprobe`, and the required Homebrew dynamic libraries, so the target Mac does not need a separate install.
+
+### Code signing and notarization
+
+`build-app.sh` signs the app with a Developer ID Application certificate (hardened runtime + secure timestamp) and notarizes it with Apple, so it launches on other Macs without a Gatekeeper "unidentified developer" warning.
+
+Defaults (override via env vars if needed):
+
+- `DEVELOPER_ID_IDENTITY` — defaults to `Developer ID Application: Márton Ferenczi (Y8272MS92K)`
+- `TEAM_ID` — defaults to `Y8272MS92K`
+- `NOTARY_PROFILE` — defaults to `voicebook-notary`
+- `SKIP_NOTARIZE=1` — skip notarization (signs only; useful for local test builds)
+
+One-time setup for notarization, if the `voicebook-notary` keychain profile does not exist yet on the build machine:
+
+1. Generate an app-specific password at [appleid.apple.com](https://appleid.apple.com) (Sign-In and Security → App-Specific Passwords).
+2. Store it as a keychain profile:
+
+   ```bash
+   xcrun notarytool store-credentials "voicebook-notary" \
+     --apple-id "your-apple-id@example.com" \
+     --team-id "Y8272MS92K" \
+     --password "xxxx-xxxx-xxxx-xxxx"
+   ```
+
+Notarization submission can take a few minutes; the script waits for the result and staples the ticket to the app automatically.
 
 ## Loudness Defaults
 
