@@ -72,6 +72,9 @@ def calibrate(rows,model):
 
 def apply(analysis,rows,model,audio):
     power,step=energy(audio)
+    if "timing" in model:
+        from .timing import apply_timing
+        return apply_timing(analysis,rows,model["timing"],power,step)
     def silent(a,b):
         values=power[max(0,int(a/step)-2):int(np.ceil(b/step))+2]
         return len(values)>0 and np.all(values<10**(-48/10))

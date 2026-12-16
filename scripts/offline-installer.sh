@@ -18,6 +18,12 @@ engine="$resources/AutoCut"
 export UV_PROJECT_ENVIRONMENT="$root/build-venv"
 (cd audiobook-editor && uv sync --frozen --no-dev --python 3.12 --managed-python)
 scripts/bundle-editor.sh "$engine" "$model"
+default_name=Custom
+for name in Model-3 Model-4 Model-5e; do
+  cp "models/$name/model.json" "$engine/$name.json"
+  if cmp -s "$engine/model.json" "$engine/$name.json"; then default_name="$name"; fi
+done
+echo "$default_name" >"$engine/default-model.txt"
 ln -sfn /Applications "$image/Applications"
 chmod -R u+w "$app"
 xattr -cr "$app"

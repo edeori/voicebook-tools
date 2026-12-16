@@ -12,11 +12,15 @@ from blind_score import check
 from score_song import score,length
 
 
-def reference(song,sources):
+def reference(song,sources,*,within_song=False):
     with ZipFile(song) as z:
         doc=xml(z,"Song/song.xml")
         pool=xml(z,"Song/mediapool.xml")
-    tempos={float(t.get("tempo")) for t in doc.iter("TempoMapSegment")}
+    stop=float("inf")
+    if within_song:
+        from audiobook_editor.training_labels import marker_scale
+        stop=next(float(m.get("start")) for m in doc.iter("MarkerEvent") if m.get("markerType")=="3")*marker_scale(doc)
+    tempos={float(t.get("tempo")) for t in doc.iter("TempoMapSegment") if float(t.get("start",0))*.5<stop}
     if tempos and tempos!={.5}:
         raise ValueError(tempos)
     ids={}
@@ -28,6 +32,8 @@ def reference(song,sources):
         if name not in events:
             continue
         src=next(s for s in sources if s.name==name)
+        if within_song and src.parent.name=="RX" and "/RX/" not in unquote(clip.find("Url").get("url")):
+            continue
         fmt=clip.find("Attributes[@x_id='format']")
         audio=sf.info(src)
         assert abs(audio.frames-int(fmt.get("frameCount")))<=1 and audio.samplerate==int(fmt.get("sampleRate"))
@@ -41,6 +47,8 @@ def reference(song,sources):
             assert float(e.get("speed","1"))==1
             scale=unit[e.get("timeFormat")]
             start=float(e.get("start",0))*unit[track.get("timeFormat")]
+            if start >= stop:
+                continue
             a=float(e.get("offset",0))*scale
             events[ids[e.get("clipID")]].append((start,a,a+float(e.get("length"))*scale))
     return events

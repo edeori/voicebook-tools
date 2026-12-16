@@ -235,6 +235,9 @@ def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None,
                           _active_edge(audio, 0, a, True) == a):
                     raise ValueError(f"Place the chapter boundary in silence: {source} at {a/rate}s")
                 part, cursor = _section(audio, cuts, a, b, begins or a in splits, finishes, cursor)
+                if analysis.get("spaces") and a not in headings:
+                    from .timing import insert_spaces
+                    part,cursor=insert_spaces(part,analysis["spaces"],rate,cursor)
                 segments.extend(part)
                 if finishes:
                     cursor += 3.0 if b in splits else 4.5
@@ -255,6 +258,9 @@ def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None,
     markers.sort()
     edl = dict(version=4, pickups=pickups, suppressed_pickups=hidden, decision_state="proposed", tracks=rows, duration_seconds=cursor,
                chapter_starts_seconds=chapter_times, markers=markers, warnings=warnings)
+    if pause_model:
+        from hashlib import sha256
+        edl["model_sha256"] = sha256(pause_model.read_bytes()).hexdigest()
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
         song = Path(tmp) / output.name

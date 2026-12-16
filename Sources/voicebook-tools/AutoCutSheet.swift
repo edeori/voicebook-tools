@@ -33,6 +33,7 @@ struct AutoCutSheet: View {
   private var engineRoot: URL {
     Bundle.main.resourceURL!.appendingPathComponent("AutoCut")
   }
+  @State private var modelFile = "model.json"
   @State private var manuscript = ""
   @State private var starts: [UUID: String] = [:]
   @State private var errorText = ""
@@ -87,7 +88,17 @@ struct AutoCutSheet: View {
       .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
       Group {
         HStack {
-          Text("Offline · Whisper large-v3 · 3-book model").foregroundStyle(.secondary)
+          Picker("Model", selection: $modelFile) {
+            Text("Default · " + defaultModel).tag("model.json")
+            ForEach(["Model-3", "Model-4", "Model-5e"], id: \.self) { name in
+              if name != defaultModel {
+                Text(name + (name == "Model-3" ? " · original" : " · experimental")).tag(name + ".json")
+              }
+            }
+          }
+          .frame(width: 247)
+          .help("Switch back to Model-3 to use the original cuts. Existing projects stay unchanged.")
+          Text("Offline · Whisper").foregroundStyle(.secondary)
           Spacer()
           Button("Sort by filename") {
             items.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
@@ -130,6 +141,11 @@ struct AutoCutSheet: View {
     }
   }
 
+  private var defaultModel: String {
+    (try? String(contentsOf: engineRoot.appendingPathComponent("default-model.txt"), encoding: .utf8))?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? "Default"
+  }
+
   private func choose(_ types: [UTType]) -> String? {
     let panel = NSOpenPanel()
     panel.allowedContentTypes = types
@@ -145,7 +161,7 @@ struct AutoCutSheet: View {
     }
     var args = ["-IB", engineRoot.appendingPathComponent("run.py").path,
                 "auto-cut", "--desktop"] + items.map(\.sourcePath)
-    args += ["--pause-model", engineRoot.appendingPathComponent("model.json").path]
+    args += ["--pause-model", engineRoot.appendingPathComponent(modelFile).path]
     if !manuscript.isEmpty { args += ["--book", manuscript] }
     for (index, item) in items.enumerated() {
       let times = (starts[item.id] ?? "0").split(whereSeparator: \.isWhitespace)
