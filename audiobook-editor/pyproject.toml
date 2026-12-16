@@ -1,0 +1,30 @@
+[project]
+name = "audiobook-editor"
+version = "0.1.0"
+description = "Offline retake/flub detection for Hungarian audiobook recordings (Phase A PoC, non-destructive)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=1.26",
+    "soundfile>=0.12",
+    "soxr>=0.3",
+    "rapidfuzz>=3.6",
+    "pymupdf>=1.24",
+    "mlx-whisper>=0.4",
+]
+
+[project.scripts]
+audiobook-editor = "audiobook_editor.cli:main"
+
+[dependency-groups]
+forced = ["onnxruntime>=1.20"]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/audiobook_editor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -6,3 +6,15 @@ DerivedData/
 .swiftpm/configuration/registries.json
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
+
+# Audiobook editor (Python processor)
+/audiobook-editor/.venv/
+/audiobook-editor/out/
+__pycache__/
+.pytest_cache/
+
+# Raw recordings and source books: never commit
+/.samples/
+/audiobook-editor/.venv-tf/
+
+/dist/AutoCut/
