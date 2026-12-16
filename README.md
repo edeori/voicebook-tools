@@ -26,15 +26,18 @@ name without the added index. Saving the project preserves custom titles.
 
 ## Offline Auto Cut build
 
-The Apple Silicon offline installer adds local speech recognition and Studio One
-export to the base app. Prepare the editor environment with `uv sync` in
-`audiobook-editor`, build the base app below and supply a trained portable model.
-The packager reads the local Whisper large-v3 MLX snapshot or `WHISPER_SNAPSHOT`
-containing `config.json` and `weights.npz`.
+On an Apple Silicon Mac with Swift and uv available, build from a clean checkout
+with the tracked base bundle, FFmpeg tools, locked Python dependencies and trained models.
 
 ```bash
-./scripts/offline-installer.sh /absolute/path/to/model.json
+./scripts/offline-installer.sh
+# To evaluate the alternative model trained with nine Önharckép recordings
+./scripts/offline-installer.sh models/Model-4/model.json
 ```
+
+The first build needs internet access unless uv and Whisper are cached.
+The [model inventory](models/README.md) explains how to supply an offline snapshot.
+The finished app does not need Python, uv, Git LFS or a network connection.
 
 Open `dist/AutoCut/Voicebook-Tools-Offline.dmg` and drag Voicebook Tools to Applications.
 This local build is ad hoc signed. The base app's notarization does not extend to it.

@@ -1,0 +1,3 @@
+[submodule "models/whisper"]
+	path = models/whisper
+	url = https://huggingface.co/mlx-community/whisper-large-v3-mlx

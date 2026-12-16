@@ -18,3 +18,8 @@ __pycache__/
 /audiobook-editor/.venv-tf/
 
 /dist/AutoCut/
+
+# Local tooling and superseded standalone builds
+/.serena/
+/dist/Tanításfigyelő.app/
+/dist/Voicebook Auto Cut.app/
