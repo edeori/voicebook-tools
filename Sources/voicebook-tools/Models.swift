@@ -6,6 +6,7 @@ struct AudioItem: Identifiable, Codable, Equatable {
     var displayName: String
     var outputIndex: String
     var outputName: String
+    var titleOverride: String?
     var hasCustomOutputIndex: Bool
     var analysis: AudioAnalysis?
     var analysisIssue: String?
@@ -29,11 +30,24 @@ struct AudioItem: Identifiable, Codable, Equatable {
         sourceURL.pathExtension
     }
 
+    var defaultTitle: String {
+        if let sourceTitle = analysis?.sourceTitle?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty {
+            return sourceTitle
+        }
+        let name = outputName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (name.nilIfEmpty ?? sourceURL.deletingPathExtension().lastPathComponent)
+            .replacingOccurrences(of: "_", with: " ")
+    }
+
+    var embeddedTitle: String {
+        titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? defaultTitle
+    }
+
     var exportedLabel: String {
         let trimmedIndex = outputIndex.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedName = outputName.trimmingCharacters(in: .whitespacesAndNewlines).filenameSlug
 
-        if trimmedIndex.isEmpty {
+        if trimmedIndex.isEmpty || trimmedName.hasPrefix(trimmedIndex + "_") {
             return trimmedName
         }
 
@@ -57,6 +71,7 @@ struct AudioAnalysis: Codable, Equatable {
     var thresholdDB: Double?
     var targetOffsetDB: Double?
     var sourceModifiedAt: Date? = nil
+    var sourceTitle: String? = nil
 
     /// JSON roundtrips can lose sub-second precision, so compare with a tolerance.
     static func isSameSourceVersion(_ lhs: Date?, _ rhs: Date?) -> Bool {

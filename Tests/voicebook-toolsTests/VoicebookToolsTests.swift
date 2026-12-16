@@ -37,7 +37,7 @@ import Testing
     )
 
     #expect(args.contains("-metadata"))
-    #expect(args.contains("title=01_Renamed_File"))
+    #expect(args.contains("title=Renamed File"))
     let filter = args[args.firstIndex(of: "-af")! + 1]
     #expect(filter.contains("loudnorm=I="))
     #expect(filter.contains("alimiter=limit="))
@@ -305,4 +305,48 @@ import Testing
     #expect(LocalFileStager.shouldStagePath("/Volumes/NTFS/song.wav", fileSystemName: "ntfs"))
     #expect(!LocalFileStager.shouldStagePath("/Volumes/MacDisk/song.wav", fileSystemName: "apfs"))
     #expect(!LocalFileStager.shouldStagePath("/tmp/song.wav", fileSystemName: "apfs"))
+}
+
+@Test func titleAndFileNameAreIndependentAcrossProjectSaves() throws {
+    var item = AudioItem(sourceURL: URL(fileURLWithPath: "/tmp/00_egy_erkezes.wav"))
+    item.outputIndex = "00"
+    #expect(item.exportedLabel == "00_egy_erkezes")
+    let legacyData = try JSONEncoder().encode(item)
+    #expect(try JSONDecoder().decode(AudioItem.self, from: legacyData).titleOverride == nil)
+    item.titleOverride = "1. fejezet: Érkezés"
+    var saved = try JSONDecoder().decode(AudioItem.self, from: JSONEncoder().encode(item))
+    #expect(saved.exportedLabel == "00_egy_erkezes")
+    saved.outputName = "Másik név"
+    saved.outputIndex = "09"
+    #expect(saved.embeddedTitle == "1. fejezet: Érkezés")
+    #expect(saved.exportedLabel == "09_Masik_nev")
+}
+
+@Test func mp3ExportPreservesAndOverridesSourceTitle() async throws {
+    guard let ffmpeg = try? ToolLocator.resolveTool(named: "ffmpeg"),
+          (try? ToolLocator.resolveTool(named: "ffprobe")) != nil else { return }
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let source = dir.appendingPathComponent("source.mp3")
+    let generated = try await ToolProcessRunner.run(
+        toolURL: ffmpeg, arguments: ["-v", "error", "-f", "lavfi", "-i", "sine=duration=4",
+                                    "-metadata", "title=Eredeti cím", source.path], timeout: 20)
+    try #require(generated.terminationStatus == 0)
+    var first = AudioItem(sourceURL: source)
+    first.outputIndex = "00"
+    first.outputName = "egy_erkezes"
+    first.titleOverride = "1. fejezet: Érkezés"
+    var second = AudioItem(sourceURL: source)
+    second.outputIndex = "01"
+    second.outputName = "ketto_melyseg"
+    let request = ExportRequest(items: [first, second], settings: .auditionDefault,
+                                exportSettings: .default, outputDirectory: dir)
+    let summary = try await AudioProcessor().process(request: request) { _ in }
+    try #require(summary.failures.isEmpty, "\(summary.failures)")
+    let analyzer = AudioAnalyzer()
+    let a = try await analyzer.probeProperties(url: dir.appendingPathComponent("00_egy_erkezes.mp3"))
+    let b = try await analyzer.probeProperties(url: dir.appendingPathComponent("01_ketto_melyseg.mp3"))
+    #expect(a.title == "1. fejezet: Érkezés")
+    #expect(b.title == "Eredeti cím")
 }

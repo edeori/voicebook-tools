@@ -14,6 +14,7 @@ struct VoicebookToolsApp: App {
             ContentView(viewModel: viewModel)
                 .frame(minWidth: 1120, minHeight: 700)
         }
+        .defaultSize(width: 1280, height: 820)
         .windowResizability(.contentSize)
     }
 }

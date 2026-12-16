@@ -6,13 +6,41 @@ Native macOS audio utility for:
 
 - drag-and-drop batch import of audio files
 - renaming exported files
-- embedding the new name into the exported file `title` metadata
+- editing each exported file's title tag independently of its name
+- creating an editable Studio One project with Auto Cut in the offline build
 - loudness matching with Adobe Audition-like defaults
 - MP3 export with configurable bitrate, including `64 kbps`
 - mono or stereo export
 - built-in file analyzer for codec, duration, sample rate, channels, bitrate, integrated LUFS and true peak
 - saving and reusing loudness presets
 - saving and reopening the current project
+
+## File names and titles
+
+Use the index and name fields to set the exported file name. The **Title** field below
+them accepts spaces, punctuation and accents. For example, index `00`, name
+`egy_erkezes` and title `1. fejezet: Érkezés` produce `00_egy_erkezes.mp3` with that
+title in the player. A matching index already present in the name is used only once.
+Clearing the override restores the source tag if present, or a readable version of the
+name without the added index. Saving the project preserves custom titles.
+
+## Offline Auto Cut build
+
+The Apple Silicon offline installer adds local speech recognition and Studio One
+export to the base app. Prepare the editor environment with `uv sync` in
+`audiobook-editor`, build the base app below and supply a trained portable model.
+The packager reads the local Whisper large-v3 MLX snapshot or `WHISPER_SNAPSHOT`
+containing `config.json` and `weights.npz`.
+
+```bash
+./scripts/offline-installer.sh /absolute/path/to/model.json
+```
+
+Open `dist/AutoCut/Voicebook-Tools-Offline.dmg` and drag Voicebook Tools to Applications.
+This local build is ad hoc signed. The base app's notarization does not extend to it.
+Choose files or a folder, open **Auto Cut**, review the order and select a searchable
+PDF. The list remains scrollable while editing is locked during processing.
+Keep the original recordings and the adjacent `.work` folder with your project.
 
 ## Requirements
 

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppViewModel: ObservableObject {
@@ -38,14 +39,35 @@ final class AppViewModel: ObservableObject {
 
     func addAudioFiles(from urls: [URL]) {
         let allowedExtensions = Set(["wav", "mp3", "m4a", "aac", "aif", "aiff", "flac"])
-        let newItems = urls
+        var knownPaths = Set(audioItems.map { $0.sourceURL.standardizedFileURL.path })
+        let newItems = urls.flatMap { url -> [URL] in
+            guard url.hasDirectoryPath else { return [url] }
+            return (try? FileManager.default.contentsOfDirectory(
+                at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        }
+            .filter { !$0.lastPathComponent.hasPrefix("._") && !$0.hasDirectoryPath }
+            .map(\.standardizedFileURL)
             .filter { allowedExtensions.contains($0.pathExtension.lowercased()) }
+            .filter { knownPaths.insert($0.path).inserted }
             .map { AudioItem(sourceURL: $0) }
 
         audioItems.append(contentsOf: newItems)
         sortAudioItemsByName()
         assignDefaultOutputIndices()
         scanFileProperties(withIDs: newItems.map(\.id))
+    }
+
+    func chooseAudioFiles() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .folder]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.message = "Choose the audio files you want to prepare for export."
+        panel.prompt = "Add Files"
+
+        guard panel.runModal() == .OK else { return }
+        addAudioFiles(from: panel.urls)
     }
 
     func removeItems(at offsets: IndexSet) {
@@ -219,6 +241,10 @@ final class AppViewModel: ObservableObject {
         analyzeItems(withIDs: audioItems.map(\.id))
     }
 
+    func analyzeItem(id: UUID) {
+        analyzeItems(withIDs: [id])
+    }
+
     func scanAllFileProperties() {
         scanFileProperties(withIDs: audioItems.map(\.id))
     }
@@ -249,7 +275,8 @@ final class AppViewModel: ObservableObject {
                         loudnessRangeLU: loudnessIsCurrent ? existing?.loudnessRangeLU : nil,
                         thresholdDB: loudnessIsCurrent ? existing?.thresholdDB : nil,
                         targetOffsetDB: loudnessIsCurrent ? existing?.targetOffsetDB : nil,
-                        sourceModifiedAt: result.sourceModifiedAt
+                        sourceModifiedAt: result.sourceModifiedAt,
+                        sourceTitle: result.sourceTitle
                     )
                 }
             }

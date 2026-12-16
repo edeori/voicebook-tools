@@ -42,6 +42,7 @@ struct AudioFileProperties: Equatable, Sendable {
     var channels: Int
     var bitrate: Int?
     var codec: String
+    var title: String?
 }
 
 struct AudioAnalyzer: Sendable {
@@ -66,7 +67,8 @@ struct AudioAnalyzer: Sendable {
             loudnessRangeLU: measurement.loudnessRange,
             thresholdDB: measurement.threshold,
             targetOffsetDB: measurement.offset,
-            sourceModifiedAt: sourceModifiedAt
+            sourceModifiedAt: sourceModifiedAt,
+            sourceTitle: properties.title
         )
     }
 
@@ -85,7 +87,8 @@ struct AudioAnalyzer: Sendable {
             loudnessRangeLU: nil,
             thresholdDB: nil,
             targetOffsetDB: nil,
-            sourceModifiedAt: sourceModifiedAt
+            sourceModifiedAt: sourceModifiedAt,
+            sourceTitle: properties.title
         )
     }
 
@@ -142,7 +145,8 @@ struct AudioAnalyzer: Sendable {
             sampleRate: Int(stream.sampleRate ?? "") ?? 0,
             channels: stream.channels ?? 0,
             bitrate: (bitrate ?? 0) > 0 ? bitrate : nil,
-            codec: codecDisplayName(stream.codecName)
+            codec: codecDisplayName(stream.codecName),
+            title: output.format?.tags?.first { $0.key.lowercased() == "title" }?.value
         )
     }
 
@@ -366,11 +370,12 @@ private struct FFProbeOutput: Decodable {
     }
 
     struct Format: Decodable {
+        var tags: [String: String]?
         var duration: String?
         var bitRate: String?
 
         enum CodingKeys: String, CodingKey {
-            case duration
+            case duration, tags
             case bitRate = "bit_rate"
         }
     }

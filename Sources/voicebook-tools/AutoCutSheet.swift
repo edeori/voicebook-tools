@@ -1,0 +1,197 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct AutoCutSheet: View {
+  @State private var items: [AudioItem]
+
+  let launchOutput: URL?
+  @State private var status = ""
+  @State private var started = false
+
+  init(items: [AudioItem], title: String, launchOutput: URL? = nil) {
+    self.launchOutput = launchOutput
+    if let source = items.first?.sourceURL {
+      var folder = source.deletingLastPathComponent()
+      for _ in 0..<3 {
+        let pdfs = ((try? FileManager.default.contentsOfDirectory(
+          at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+          .filter { $0.pathExtension.lowercased() == "pdf" }
+        if !pdfs.isEmpty {
+          if pdfs.count == 1 { _manuscript = State(initialValue: pdfs[0].path) }
+          break
+        }
+        if !["rx","media"].contains(folder.lastPathComponent.lowercased()) &&
+            folder != source.deletingLastPathComponent().deletingLastPathComponent() { break }
+        folder.deleteLastPathComponent()
+      }
+    }
+    _items = State(initialValue: items)
+    self.title = title
+  }
+  let title: String
+  @Environment(\.dismiss) private var dismiss
+  private var engineRoot: URL {
+    Bundle.main.resourceURL!.appendingPathComponent("AutoCut")
+  }
+  @State private var manuscript = ""
+  @State private var starts: [UUID: String] = [:]
+  @State private var errorText = ""
+  @State private var job: Task<Void, Never>?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Studio One · Auto Cut").font(.title2.bold())
+      Text(
+        "One track per file, in the order shown. Enter chapter starts in source seconds (e.g. 0 315.5). Leave blank to continue the previous chapter. Place internal boundaries in silence."
+      )
+      Text("Voiz · 0.5 s before each chapter, 3 s after a matched title, 4.5 s at the end")
+      Text("Add a searchable PDF for spoken title detection, chapter names and markers every 50 pages. Page markers also appear in Studio One’s marker export list.")
+        .foregroundStyle(.secondary)
+      ScrollView(.vertical) {
+        VStack(spacing: 6) {
+          ForEach(items) { item in
+            HStack {
+              if let index = items.firstIndex(where: { $0.id == item.id }) {
+                Button {
+                  items.swapAt(index, index - 1)
+                } label: {
+                  Image(systemName: "arrow.up")
+                }
+                .disabled(index == 0).buttonStyle(.borderless)
+                Button {
+                  items.swapAt(index, index + 1)
+                } label: {
+                  Image(systemName: "arrow.down")
+                }
+                .disabled(index == items.count - 1).buttonStyle(.borderless)
+              }
+              Text(item.displayName).lineLimit(1).truncationMode(.middle)
+              Spacer()
+              TextField(
+                "Continuation",
+                text: Binding(
+                  get: { starts[item.id] ?? "0" },
+                  set: { starts[item.id] = $0 }
+                )
+              ).frame(width: 170)
+            }
+            .disabled(job != nil)
+            .padding(.horizontal, 8)
+            Divider()
+          }
+        }
+        .padding(.vertical, 6)
+      }
+      .scrollIndicators(.visible)
+      .frame(height: 210)
+      .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+      Group {
+        HStack {
+          Text("Offline · Whisper large-v3 · 3-book model").foregroundStyle(.secondary)
+          Spacer()
+          Button("Sort by filename") {
+            items.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+          }
+        }
+        HStack {
+          Button("Manuscript…") { manuscript = choose([.pdf, .plainText]) ?? manuscript }
+          if manuscript.isEmpty {
+            Text("Pauses only. Add a book for retake detection.")
+          } else {
+            Text(URL(fileURLWithPath: manuscript).lastPathComponent).lineLimit(1)
+            Button("Remove") { manuscript = "" }
+          }
+        }
+      }.disabled(job != nil)
+      if !errorText.isEmpty {
+        Text(errorText).foregroundStyle(.red).lineLimit(5).textSelection(.enabled)
+      }
+      HStack {
+        Button("Close") { dismiss() }.disabled(job != nil).keyboardShortcut(.cancelAction)
+        Spacer()
+        if job != nil {
+          ProgressView().controlSize(.small)
+          Text(status.isEmpty ? "Preparing editable project…" : status).lineLimit(2)
+          Button("Stop") { job?.cancel() }
+        } else {
+          Button("Create .song…", action: run)
+            .keyboardShortcut(.defaultAction)
+        }
+      }
+    }
+    .padding(22).frame(width: 620)
+    .interactiveDismissDisabled(job != nil)
+    .task {
+      if launchOutput != nil && !started {
+        started = true
+        try? await Task.sleep(for: .seconds(1))
+        if !Task.isCancelled && job == nil { run() }
+      }
+    }
+  }
+
+  private func choose(_ types: [UTType]) -> String? {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = types
+    return panel.runModal() == .OK ? panel.url?.path : nil
+  }
+
+  private func run() {
+    errorText = ""
+    let engine = engineRoot.appendingPathComponent("bin/python3.12")
+    guard FileManager.default.isExecutableFile(atPath: engine.path) else {
+      errorText = "The offline editor is missing from this build."
+      return
+    }
+    var args = ["-IB", engineRoot.appendingPathComponent("run.py").path,
+                "auto-cut", "--desktop"] + items.map(\.sourcePath)
+    args += ["--pause-model", engineRoot.appendingPathComponent("model.json").path]
+    if !manuscript.isEmpty { args += ["--book", manuscript] }
+    for (index, item) in items.enumerated() {
+      let times = (starts[item.id] ?? "0").split(whereSeparator: \.isWhitespace)
+      if index == 0 && times.first != "0" {
+        errorText = "The first file must start with 0."
+        return
+      }
+      for time in times {
+        args += ["--chapter", "\(index + 1):" + time.replacingOccurrences(of: ",", with: ".")]
+      }
+    }
+    let url: URL
+    if let launchOutput {
+      url = launchOutput
+    } else {
+      let panel = NSSavePanel()
+      panel.nameFieldStringValue = title + ".song"
+      guard panel.runModal() == .OK, let chosen = panel.url else { return }
+      url = chosen.pathExtension.lowercased() == "song" ? chosen : chosen.appendingPathExtension("song")
+    }
+    let progress = url.deletingPathExtension().appendingPathExtension("work").appendingPathComponent("progress.txt")
+    status = ""
+    args += ["--out", url.path]
+    job = Task {
+      defer { job = nil }
+      do {
+        let result = try await ToolProcessRunner.run(
+          toolURL: engine, arguments: args, timeout: 172800) {
+            if let text = try? String(contentsOf: progress, encoding: .utf8) {
+              Task { @MainActor in status = text }
+            }
+          }
+        if result.terminationStatus == 0 {
+          NSWorkspace.shared.activateFileViewerSelecting([url])
+          if result.stderr.contains("CHECK:") {
+            errorText = "Project created. Check these sections before export:\n" +
+              result.stderr.components(separatedBy: "CHECK:").dropFirst().joined()
+          } else {
+            dismiss()
+          }
+        } else {
+          errorText = String(result.stderr.suffix(450))
+        }
+      } catch {
+        errorText = error.localizedDescription
+      }
+    }
+  }
+}

@@ -82,10 +82,15 @@ struct AudioProcessor: Sendable {
             let cacheIsFresh = AudioAnalysis.isSameSourceVersion(item.analysis?.sourceModifiedAt, sourceModifiedAt)
             let cachedAnalysis = cacheIsFresh ? item.analysis : nil
 
+            var exportItem = item
+            exportItem.analysis = cachedAnalysis
             var sampleRate = cachedAnalysis?.sampleRate
             var durationSeconds = cachedAnalysis?.durationSeconds ?? 0
             if (sampleRate ?? 0) <= 0 || durationSeconds <= 0 {
                 if let properties = try? await analyzer.probeProperties(url: workingSourceURL) {
+                    if exportItem.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty == nil {
+                        exportItem.titleOverride = properties.title
+                    }
                     sampleRate = properties.sampleRate
                     durationSeconds = properties.durationSeconds
                 }
@@ -115,7 +120,7 @@ struct AudioProcessor: Sendable {
 
             await tracker.updateItem(id: item.id, phase: "Normalizing and exporting", fraction: encodeBaseFraction)
             try await runExport(
-                for: item,
+                for: exportItem,
                 inputURL: workingSourceURL,
                 outputURL: outputURL,
                 request: request,
@@ -283,7 +288,7 @@ struct AudioProcessor: Sendable {
         arguments += [
             "-ac", "\(exportSettings.channelMode.channelCount)",
             "-map_metadata", "-1",
-            "-metadata", "title=\(item.exportedLabel)",
+            "-metadata", "title=\(item.embeddedTitle)",
             "-flags:a", "+bitexact",
             "-c:a", codec(for: outputURL.pathExtension),
         ]
