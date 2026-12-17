@@ -71,6 +71,27 @@ maps each input to its Studio One source. A conflicting media name gets a suffix
 The desktop launch option `--auto-cut-folder INPUT BOOK_FOLDER` uses this layout.
 An explicit output ending in `.song` preserves the old exact-path behavior.
 
+### Checking the edited narration against a PDF
+
+When a searchable PDF is supplied, desktop Auto Cut and the auto-cut command
+transcribe the planned Studio One events again before publishing the project.
+The local Whisper model reads overlapping audio windows with the planned
+timing, silence and crossfades. The check runs across file boundaries and can
+substantially increase runtime. It does not need a full-length audio copy.
+
+For a suspected omission, Auto Cut checks the corresponding original audio.
+It can undo a cut when a single source passage matches the missing text between
+the same two surrounding words and the cut removed just that passage.
+A second check must confirm the restored words. If the batch fails validation,
+the previous plan is retained. Review **Hiány?** markers by page and opening
+words in Studio One. Printed matter outside the narration, different editions
+and recognition errors can also trigger a marker. A clean check cannot certify
+word-for-word completeness. Short substitutions still use the pickup checks.
+
+The project EDL records the postcheck counts, restored cuts and source windows
+for review. Token counts are alignment diagnostics and do not measure the
+percentage of the book that is audible.
+
 ### Studio One 7 macro toolbar
 
 Auto Cut opens the Arrangement macro toolbar in exported songs. Studio One

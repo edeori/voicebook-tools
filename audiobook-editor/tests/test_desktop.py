@@ -29,6 +29,7 @@ def test_numbered_pdf_and_cached_job(tmp_path,monkeypatch):
             if i else dict(norm="1",text="1.",start=.5,end=.9,probability=1)
             for i,t in enumerate("1 a kis kutya gyorsan szalad haza".split())])
     monkeypatch.setattr("audiobook_editor.app_job.transcribe",transcribe)
+    monkeypatch.setattr("audiobook_editor.postcheck._recognize", lambda _: transcribe()["words"])
     args=SimpleNamespace(book=book,chapter=["1:0"],inputs=[audio],out=tmp_path/"test.song",pause_model=None)
     edl=run_job(args)
     assert edl["markers"][0][1]=="1. fejezet · 1. oldal"

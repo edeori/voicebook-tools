@@ -72,7 +72,7 @@ def cmd_auto_cut(args):
             result = run_job(args)
         else:
             result = auto_cut(args.inputs, args.out, chapters=chapters, pause_model=args.pause_model,
-                          manuscript=args.book, cache=args.transcript_dir)
+                          manuscript=args.book, cache=args.transcript_dir, verify_pdf=True)
     except (OSError, ValueError, RuntimeError, KeyError, OverflowError) as error:
         raise SystemExit(f"Auto cut failed: {error}") from error
     for warning in result["warnings"]:

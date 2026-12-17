@@ -65,7 +65,7 @@ struct AutoCutSheet: View {
         "One track per file, in the order shown. Enter chapter starts in source seconds (e.g. 0 315.5). Leave blank to continue the previous chapter. Place internal boundaries in silence."
       )
       Text("Voiz · 0.5 s before each chapter, 3 s after a matched title, 4.5 s at the end")
-      Text("Add a searchable PDF for spoken title detection, chapter names and markers every 50 pages. Page markers also appear in Studio One’s marker export list.")
+      Text("Add a searchable PDF for spoken title detection, chapter names and markers every 50 pages. PDF jobs also re-transcribe the edit and mark unresolved gaps in Studio One.")
         .foregroundStyle(.secondary)
       ScrollView(.vertical) {
         VStack(spacing: 6) {

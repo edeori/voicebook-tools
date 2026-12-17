@@ -58,7 +58,8 @@ def run_job(args):
     report("PDF alignment · cut selection · Studio One")
     chapters=[(int(i),float(t)) for i,t in (s.split(":") for s in args.chapter or [])]
     result=auto_cut(paths,args.out,chapters=chapters or None,pause_model=args.pause_model,
-                    manuscript=args.book,cache=cache_map,sidecar=sidecar)
+                    manuscript=args.book,cache=cache_map,sidecar=sidecar,
+                    verify_pdf=True,progress=report)
     report(f"Studio One · {len(paths)} tracks · {sum(len(t['cuts']) for t in result['tracks'])} cuts")
     if layout:
         (root / "progress.txt").unlink(missing_ok=True)

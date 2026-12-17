@@ -115,7 +115,8 @@ def _section(audio, cuts, start, end, begins, finishes, cursor):
     return segments, cursor - tail / rate
 
 
-def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None, cache=None, pickup_evidence=None, sidecar=None):
+def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None, cache=None, pickup_evidence=None, sidecar=None,
+             verify_pdf=False, progress=None):
     """Chapter starts are (1-based file number, source seconds). Default one per file."""
     sidecar = sidecar or output.with_suffix(".edl.json")
     if not paths or output.suffix.lower() != ".song":
@@ -129,7 +130,7 @@ def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None,
     model = json.loads(pause_model.read_text()) if pause_model else None
     book = None
     numbers, titles = [], {}
-    display, pickups = [], []
+    display = []
     if manuscript:
         from .manuscript import book_tokens
         if manuscript.suffix.lower() == ".pdf":
@@ -138,11 +139,41 @@ def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None,
             book = book_tokens(manuscript)
         if not book:
             raise ValueError("Empty manuscript")
+    analyses = [_analysis(path.resolve(strict=True), model, book, cache) for path in paths]
+
+    def build(restore):
+        return _plan(paths, analyses, chapters, book, numbers, titles, display, pickup_evidence, restore)
+
+    tracks, edl = build(set())
+    if numbers and verify_pdf:
+        from .postcheck import verify
+        tracks, edl = verify(tracks, edl, book, numbers, build, progress or (lambda _: None))
+    markers, cursor = edl["markers"], edl["duration_seconds"]
+    if pause_model:
+        from hashlib import sha256
+        edl["model_sha256"] = sha256(pause_model.read_bytes()).hexdigest()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as tmp:
+        song = Path(tmp) / output.name
+        manifest = Path(tmp) / sidecar.name
+        write_arrangement(song, output.stem, tracks, markers, cursor)
+        manifest.write_text(json.dumps(edl, indent=2, ensure_ascii=False))
+        _publish(manifest, sidecar)
+        try:
+            _publish(song, output)
+        except OSError:
+            sidecar.unlink()
+            raise
+    return edl
+
+
+def _plan(paths, analyses, chapters, book, numbers, titles, display, pickup_evidence, restore):
+    pickups = []
     tracks, markers, rows = [], [], []
     chapter_times, marked, warnings = [], set(), []
     cursor = 0.0
     for number, path in enumerate(paths, 1):
-        analysis = _analysis(path.resolve(strict=True), model, book, cache)
+        analysis = analyses[number - 1]
         source = Path(analysis["source_audio"]).resolve(strict=True)
         with sf.SoundFile(source) as audio:
             rate = audio.samplerate
@@ -215,6 +246,7 @@ def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None,
             if analysis.get("coverage_guard"):
                 from .coverage import guard
                 cuts,coverage=guard(words,book,numbers,cuts,rate)
+            cuts = [c for c in cuts if (number, c["start_sample"], c["end_sample"]) not in restore]
             segments = []
             for a, b in zip(boundaries, boundaries[1:]):
                 begins = a in starts
@@ -258,19 +290,4 @@ def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None,
     markers.sort()
     edl = dict(version=4, pickups=pickups, suppressed_pickups=hidden, decision_state="proposed", tracks=rows, duration_seconds=cursor,
                chapter_starts_seconds=chapter_times, markers=markers, warnings=warnings)
-    if pause_model:
-        from hashlib import sha256
-        edl["model_sha256"] = sha256(pause_model.read_bytes()).hexdigest()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=output.parent) as tmp:
-        song = Path(tmp) / output.name
-        manifest = Path(tmp) / sidecar.name
-        write_arrangement(song, output.stem, tracks, markers, cursor)
-        manifest.write_text(json.dumps(edl, indent=2, ensure_ascii=False))
-        _publish(manifest, sidecar)
-        try:
-            _publish(song, output)
-        except OSError:
-            sidecar.unlink()
-            raise
-    return edl
+    return tracks, edl
