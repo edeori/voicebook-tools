@@ -5,12 +5,18 @@ struct AutoCutSheet: View {
   @State private var items: [AudioItem]
 
   let launchOutput: URL?
+  @State private var bookFolder = URL(fileURLWithPath: NSHomeDirectory())
+  @State private var bookTitle = ""
+  @State private var activeOutput: URL?
   @State private var status = ""
   @State private var started = false
 
   init(items: [AudioItem], title: String, launchOutput: URL? = nil) {
     self.launchOutput = launchOutput
     if let source = items.first?.sourceURL {
+      let destination = AutoCutDestination(source: source, projectTitle: title)
+      _bookFolder = State(initialValue: destination.book)
+      _bookTitle = State(initialValue: destination.title)
       var folder = source.deletingLastPathComponent()
       for _ in 0..<3 {
         let pdfs = ((try? FileManager.default.contentsOfDirectory(
@@ -26,9 +32,7 @@ struct AutoCutSheet: View {
       }
     }
     _items = State(initialValue: items)
-    self.title = title
   }
-  let title: String
   @Environment(\.dismiss) private var dismiss
   private var engineRoot: URL {
     Bundle.main.resourceURL!.appendingPathComponent("AutoCut")
@@ -87,6 +91,25 @@ struct AutoCutSheet: View {
       .frame(height: 210)
       .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
       Group {
+        if launchOutput == nil {
+          HStack {
+            Button("Book folder…") {
+              let panel = NSOpenPanel()
+              panel.canChooseFiles = false
+              panel.canChooseDirectories = true
+              panel.canCreateDirectories = true
+              panel.directoryURL = bookFolder
+              if panel.runModal() == .OK, let chosen = panel.url {
+                if bookTitle == bookFolder.lastPathComponent { bookTitle = chosen.lastPathComponent }
+                bookFolder = chosen
+              }
+            }
+            TextField("Book title", text: $bookTitle)
+          }
+          Text((activeOutput ?? AutoCutDestination.output(in: bookFolder, title: bookTitle))?.path
+            ?? "Enter a valid book title.")
+            .font(.caption).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        }
         HStack {
           Picker("Model", selection: $modelFile) {
             Text("Default · " + defaultModel).tag("model.json")
@@ -125,7 +148,7 @@ struct AutoCutSheet: View {
           Text(status.isEmpty ? "Preparing editable project…" : status).lineLimit(2)
           Button("Stop") { job?.cancel() }
         } else {
-          Button("Create .song…", action: run)
+          Button("Create .song", action: run)
             .keyboardShortcut(.defaultAction)
         }
       }
@@ -174,19 +197,26 @@ struct AutoCutSheet: View {
       }
     }
     let url: URL
-    if let launchOutput {
+    let structured = launchOutput == nil || launchOutput?.hasDirectoryPath == true
+    if structured {
+      guard let output = AutoCutDestination.output(in: launchOutput ?? bookFolder, title: bookTitle) else {
+        errorText = "Enter a valid book title."
+        return
+      }
+      url = output
+      args.append("--book-layout")
+    } else if let launchOutput {
       url = launchOutput
-    } else {
-      let panel = NSSavePanel()
-      panel.nameFieldStringValue = title + ".song"
-      guard panel.runModal() == .OK, let chosen = panel.url else { return }
-      url = chosen.pathExtension.lowercased() == "song" ? chosen : chosen.appendingPathExtension("song")
-    }
-    let progress = url.deletingPathExtension().appendingPathExtension("work").appendingPathComponent("progress.txt")
+    } else { return }
+    let folder = url.deletingLastPathComponent()
+    let cache = structured ? folder.appendingPathComponent("Cache") : folder
+    let progress = cache.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".work")
+      .appendingPathComponent("progress.txt")
     status = ""
     args += ["--out", url.path]
+    activeOutput = url
     job = Task {
-      defer { job = nil }
+      defer { job = nil; activeOutput = nil }
       do {
         let result = try await ToolProcessRunner.run(
           toolURL: engine, arguments: args, timeout: 172800) {

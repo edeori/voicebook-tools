@@ -34,3 +34,48 @@ def test_numbered_pdf_and_cached_job(tmp_path,monkeypatch):
     assert edl["markers"][0][1]=="1. fejezet · 1. oldal"
     assert (tmp_path/"test.work"/"progress.txt").read_text().startswith("Studio One")
     assert len(list((tmp_path/"test.work").glob("*.json")))==1
+
+
+def test_book_layout_and_media_references(tmp_path):
+    import json
+    from pathlib import Path
+    from zipfile import ZipFile
+    import pytest
+    from audiobook_editor.cli import main
+    from audiobook_editor.book_layout import media_name
+
+    root = tmp_path / "Woman Down - Bukott nő"
+    rx = root / "RX"
+    rx.mkdir(parents=True)
+    inputs = [rx / name for name in (
+        "00_El%C5%91sz%C3%B3_BukottN%C5%91.wav", "01_elso_fejezet.wav",
+        "02_Második fejezet.wav", "02_Masodik%20fejezet.wav")]
+    for f in inputs:
+        sf.write(f, .2*np.sin(np.arange(48000)*.05), 48000)
+    before = [f.read_bytes() for f in inputs]
+    assert media_name(Path("18_tizennyolcadik%20fejezet.wav"), 1) == "18_tizennyolcadik_fejezet.wav"
+    assert media_name(Path("1.wav"), 0) == "01.wav"
+    assert media_name(Path("%2E%2E%2FHang.mp3"), 3) == "03_hang.wav"
+    folder = root / root.name
+    out = folder / (root.name + ".song")
+    model = Path(__file__).resolve().parents[2] / "models/Model-3/model.json"
+    args = ["auto-cut", "--desktop", "--book-layout", *map(str, inputs),
+            "--pause-model", str(model), "--out", str(out)]
+    main(args)
+    for d in ["History", "Cache", "Media", "Mixdown"]:
+        assert (folder / d).is_dir()
+    assert (root / "Serpent Tongue").is_dir()
+    assert (folder / "Cache" / (root.name + ".work") / "progress.txt").is_file()
+    assert (folder / "History/Fajlnevek.csv").is_file()
+    data = json.loads(out.with_suffix(".edl.json").read_text())
+    refs = [Path(row["source_audio"]) for row in data["tracks"]]
+    assert refs == [folder / "Media/00_eloszo_bukott_no.wav", inputs[1],
+                    folder / "Media/02_masodik_fejezet.wav", folder / "Media/02_masodik_fejezet_02.wav"]
+    with ZipFile(out) as song:
+        xml = song.read("Song/mediapool.xml").decode()
+        assert all("file://" + str(path) in xml for path in refs)
+    assert [f.read_bytes() for f in inputs] == [f.read_bytes() for f in refs] == before
+    content = out.read_bytes()
+    with pytest.raises(SystemExit):
+        main(args)
+    assert out.read_bytes() == content

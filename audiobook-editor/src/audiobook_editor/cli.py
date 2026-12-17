@@ -185,6 +185,8 @@ def main(argv: list[str] | None = None) -> None:
     batch = sub.add_parser("auto-cut", help="one editable Studio One project in input order")
     batch.add_argument("inputs", nargs="+", type=Path, help="audio files or prepared analysis JSONs")
     batch.add_argument("--desktop", action="store_true")
+    batch.add_argument("--book-layout", action="store_true",
+                       help="desktop book folders with normalized media names")
     batch.add_argument("--chapter", action="append", metavar="FILE:SECONDS",
                        help="repeat for every chapter including 1:0 (default one per file)")
     batch.add_argument("--pause-model", type=Path)

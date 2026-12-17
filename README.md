@@ -43,7 +43,31 @@ Open `dist/AutoCut/Voicebook-Tools-Offline.dmg` and drag Voicebook Tools to Appl
 This local build is ad hoc signed. The base app's notarization does not extend to it.
 Choose files or a folder, open **Auto Cut**, review the order and select a searchable
 PDF. The list remains scrollable while editing is locked during processing.
-Keep the original recordings and the adjacent `.work` folder with your project.
+Choose **Book folder** and review the suggested book title and destination before
+clicking **Create .song**. Importing files from `RX` defaults to its parent folder.
+An existing project is preserved by numbering the next project folder and song.
+
+```text
+Woman Down - Bukott nő/
+  RX/
+  Serpent Tongue/
+  Woman Down - Bukott nő/
+    Woman Down - Bukott nő.song
+    Woman Down - Bukott nő.edl.json
+    Cache/Woman Down - Bukott nő.work/
+    History/Fajlnevek.csv
+    Media/
+    Mixdown/
+```
+
+Auto Cut keeps the original audio, manuscript and existing Serpent Tongue projects
+in place. It creates empty RX and Serpent Tongue folders if needed. Keep the
+originals available. Files with standard names are referenced directly. Files
+requiring conversion or a new name are stored in Media. For example,
+`01_els%C5%91_fejezet.wav` becomes `01_elso_fejezet.wav`. History/Fajlnevek.csv
+maps each input to its Studio One source. A conflicting media name gets a suffix.
+The desktop launch option `--auto-cut-folder INPUT BOOK_FOLDER` uses this layout.
+An explicit output ending in `.song` preserves the old exact-path behavior.
 
 ## Requirements
 

@@ -7,17 +7,25 @@ from .asr import transcribe
 
 def run_job(args):
     from .arrangement import auto_cut
-    root=args.out.with_suffix(".work")
-    root.mkdir(exist_ok=True,parents=True)
     if args.out.exists() or args.out.with_suffix(".edl.json").exists():
         raise FileExistsError("Choose a new project name")
+    layout = getattr(args, "book_layout", False)
+    root = args.out.with_suffix(".work")
+    inputs = args.inputs
+    if layout:
+        from .book_layout import prepare_book, save_names
+        root = args.out.parent / "Cache" / root.name
+        rows = prepare_book(args.out, inputs)
+        save_names(args.out.parent, rows)
+        inputs = [dest for _, dest in rows]
+    root.mkdir(exist_ok=True,parents=True)
     paths=[]
     cache_map={}
     def report(line):
         temp=root/"progress.tmp"
         temp.write_text(line)
         temp.replace(root/"progress.txt")
-    for number,src in enumerate(args.inputs,1):
+    for number,src in enumerate(inputs,1):
         src=src.resolve(strict=True)
         stamp=[str(src),src.stat().st_size,src.stat().st_mtime_ns]
         key=hashlib.sha256(json.dumps(stamp).encode()).hexdigest()[:16]

@@ -26,3 +26,22 @@ import Testing
     scroll.reflectScrolledClipView(scroll.contentView)
     #expect(scroll.documentVisibleRect.minY > 210)
 }
+
+@Test func autoCutBookFolderAndVersions() throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let book = base.appendingPathComponent("Woman Down - Bukott nő", isDirectory: true)
+    let rx = book.appendingPathComponent("RX/01.wav")
+    let plan = AutoCutDestination(source: rx, projectTitle: "Untitled Project")
+    #expect(plan.book.path == book.path)
+    #expect(plan.title == "Woman Down - Bukott nő")
+    let song = try #require(AutoCutDestination.output(in: plan.book, title: plan.title))
+    #expect(song.path == book.path + "/Woman Down - Bukott nő/Woman Down - Bukott nő.song")
+    try FileManager.default.createDirectory(at: song.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: song)
+    let next = try #require(AutoCutDestination.output(in: book, title: plan.title + ".song"))
+    #expect(next.path == book.path + "/Woman Down - Bukott nő (2)/Woman Down - Bukott nő (2).song")
+    #expect(AutoCutDestination.output(in: book, title: "../unsafe") == nil)
+    #expect(AutoCutDestination.output(in: book, title: "  ") == nil)
+    #expect(AutoCutDestination(source: rx, projectTitle: "Más cím").title == "Más cím")
+}

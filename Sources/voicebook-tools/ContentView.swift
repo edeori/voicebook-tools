@@ -77,7 +77,9 @@ struct ContentView: View {
             if let i = args.firstIndex(of: "--auto-cut-folder"), i+2 < args.count {
                 viewModel.addAudioFiles(from: [URL(fileURLWithPath: args[i+1], isDirectory: true)])
                 guard !viewModel.audioItems.isEmpty else { return }
-                launchOutput = URL(fileURLWithPath: args[i+2])
+                let destination = args[i+2]
+                launchOutput = URL(fileURLWithPath: destination,
+                                   isDirectory: !destination.lowercased().hasSuffix(".song"))
                 NSApp.activate(ignoringOtherApps: true)
                 showAutoCut = true
             }
