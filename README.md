@@ -54,6 +54,7 @@ Woman Down - Bukott nő/
   Woman Down - Bukott nő/
     Woman Down - Bukott nő.song
     Woman Down - Bukott nő.edl.json
+    Hangoskonyv.macropage
     Cache/Woman Down - Bukott nő.work/
     History/Fajlnevek.csv
     Media/
@@ -68,6 +69,19 @@ requiring conversion or a new name are stored in Media. For example,
 maps each input to its Studio One source. A conflicting media name gets a suffix.
 The desktop launch option `--auto-cut-folder INPUT BOOK_FOLDER` uses this layout.
 An explicit output ending in `.song` preserves the old exact-path behavior.
+
+### Studio One 7 macro toolbar
+
+Auto Cut opens the Arrangement macro toolbar in exported songs. Studio One
+remembers the selected page in the user profile. In any song, click
+**Macros (Arrangement)** next to **Q**, then choose **Hangoskönyv** on the
+left. If missing, open the gear menu → **Import…** and choose
+`Hangoskonyv.macropage` beside the song. Import once per Studio One profile.
+
+Drag a loop on the timeline ruler. **− Rövidítés** deletes the loop interval
+across tracks, including any audio inside it. Select only silence. **+ Hosszabbítás**
+inserts the same duration at the loop start. Later events and markers move
+together. **Vissza** and **Újra** undo and redo the last action.
 
 ## Requirements
 

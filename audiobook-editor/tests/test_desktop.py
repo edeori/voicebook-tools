@@ -71,11 +71,30 @@ def test_book_layout_and_media_references(tmp_path):
     refs = [Path(row["source_audio"]) for row in data["tracks"]]
     assert refs == [folder / "Media/00_eloszo_bukott_no.wav", inputs[1],
                     folder / "Media/02_masodik_fejezet.wav", folder / "Media/02_masodik_fejezet_02.wav"]
+    from xml.etree import ElementTree as ET
     with ZipFile(out) as song:
+        perspective = ET.fromstring(song.read("Workspace/perspective.xml"))
+        panel = perspective.find("./PerspectiveFrameState[@name='Song.AddInPanel']")
+        assert panel.get("visible") == "1"
+        assert panel.get("windowID") == "{7BD5E71B-5622-49CB-BFB2-8DEEF47B257D}"
         xml = song.read("Song/mediapool.xml").decode()
         assert all("file://" + str(path) in xml for path in refs)
     assert [f.read_bytes() for f in inputs] == [f.read_bytes() for f in refs] == before
+    with ZipFile(folder / "Hangoskonyv.macropage") as archive:
+        page = ET.fromstring(archive.read("macropage.xml")).find("CommandBar.Page")
+        assert page.get("title") == "Hangoskönyv"
+        assert [(b.get("command.category"), b.get("command.name")) for b in page.iter("CommandBar.Button")] == [
+            ("Edit", "Delete Time in Loop"), ("Edit", "Insert Silence in Loop"),
+            ("Edit", "Undo"), ("Edit", "Redo")]
     content = out.read_bytes()
     with pytest.raises(SystemExit):
         main(args)
     assert out.read_bytes() == content
+
+
+def test_preserve_existing_macro_page(tmp_path):
+    from audiobook_editor.macro_page import export_macro_page
+    existing = tmp_path / "Hangoskonyv.macropage"
+    existing.write_bytes(b"custom page")
+    export_macro_page(tmp_path)
+    assert existing.read_bytes() == b"custom page"

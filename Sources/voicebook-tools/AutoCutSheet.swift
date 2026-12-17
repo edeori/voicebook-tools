@@ -10,6 +10,7 @@ struct AutoCutSheet: View {
   @State private var activeOutput: URL?
   @State private var status = ""
   @State private var started = false
+  @State private var showMacroHelp = false
 
   init(items: [AudioItem], title: String, launchOutput: URL? = nil) {
     self.launchOutput = launchOutput
@@ -45,7 +46,21 @@ struct AutoCutSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Studio One · Auto Cut").font(.title2.bold())
+      HStack {
+        Text("Studio One · Auto Cut").font(.title2.bold())
+        Spacer()
+        Button("Hangoskönyv macros") { showMacroHelp = true }
+          .popover(isPresented: $showMacroHelp) {
+            VStack(alignment: .leading, spacing: 10) {
+              Text("Studio One · Hangoskönyv").font(.headline)
+              Text("Open Macros (Arrangement) next to Q and choose Hangoskönyv on the left.")
+              Text("If the page is missing, use the gear menu → Import… and choose Hangoskonyv.macropage beside the exported song.")
+              Text("Drag a loop on the ruler. Rövidítés removes the loop interval across tracks. Hosszabbítás inserts that much time.")
+              Text("Check that the interval contains only silence before shortening.").bold()
+            }
+            .padding().frame(width: 350)
+          }
+      }
       Text(
         "One track per file, in the order shown. Enter chapter starts in source seconds (e.g. 0 315.5). Leave blank to continue the previous chapter. Place internal boundaries in silence."
       )

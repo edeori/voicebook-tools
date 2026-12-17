@@ -7,6 +7,8 @@ from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from .macro_page import arrangement_toolbar
+
 
 def uid():
     return "{" + str(uuid4()).upper() + "}"
@@ -168,6 +170,7 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
     with ZipFile(path, "x", ZIP_DEFLATED) as archive:
         for name, element in [
             ("metainfo.xml", meta),
+            ("Workspace/perspective.xml", arrangement_toolbar()),
             ("Song/song.xml", song),
             ("Song/mediapool.xml", pool),
             ("Devices/audiomixer.xml", mixer),

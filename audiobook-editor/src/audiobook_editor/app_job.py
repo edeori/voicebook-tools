@@ -49,6 +49,8 @@ def run_job(args):
                 temp.write_text(json.dumps(result,ensure_ascii=False))
                 temp.replace(cache)
             cache_map[src]=cache
+    from .macro_page import export_macro_page
+    export_macro_page(args.out.parent)
     report("PDF alignment · cut selection · Studio One")
     chapters=[(int(i),float(t)) for i,t in (s.split(":") for s in args.chapter or [])]
     result=auto_cut(paths,args.out,chapters=chapters or None,pause_model=args.pause_model,
