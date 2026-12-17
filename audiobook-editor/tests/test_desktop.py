@@ -62,12 +62,12 @@ def test_book_layout_and_media_references(tmp_path):
     args = ["auto-cut", "--desktop", "--book-layout", *map(str, inputs),
             "--pause-model", str(model), "--out", str(out)]
     main(args)
-    for d in ["History", "Cache", "Media", "Mixdown"]:
-        assert (folder / d).is_dir()
-    assert (root / "Serpent Tongue").is_dir()
-    assert (folder / "Cache" / (root.name + ".work") / "progress.txt").is_file()
-    assert (folder / "History/Fajlnevek.csv").is_file()
-    data = json.loads(out.with_suffix(".edl.json").read_text())
+    from audiobook_editor.book_layout import decision_file
+    assert {f.name for f in folder.iterdir()} == {out.name, "Media", "Voicebook"}
+    assert not (root / "Serpent Tongue").exists()
+    assert (folder / "Voicebook/Fajlnevek.csv").is_file()
+    assert decision_file(out).parent == folder / "Voicebook"
+    data = json.loads(decision_file(out).read_text())
     refs = [Path(row["source_audio"]) for row in data["tracks"]]
     assert refs == [folder / "Media/00_eloszo_bukott_no.wav", inputs[1],
                     folder / "Media/02_masodik_fejezet.wav", folder / "Media/02_masodik_fejezet_02.wav"]
@@ -80,7 +80,7 @@ def test_book_layout_and_media_references(tmp_path):
         xml = song.read("Song/mediapool.xml").decode()
         assert all("file://" + str(path) in xml for path in refs)
     assert [f.read_bytes() for f in inputs] == [f.read_bytes() for f in refs] == before
-    with ZipFile(folder / "Hangoskonyv.macropage") as archive:
+    with ZipFile(folder / "Voicebook/Hangoskonyv.macropage") as archive:
         page = ET.fromstring(archive.read("macropage.xml")).find("CommandBar.Page")
         assert page.get("title") == "Hangoskönyv"
         assert [(b.get("command.category"), b.get("command.name")) for b in page.iter("CommandBar.Button")] == [
@@ -98,3 +98,34 @@ def test_preserve_existing_macro_page(tmp_path):
     existing.write_bytes(b"custom page")
     export_macro_page(tmp_path)
     assert existing.read_bytes() == b"custom page"
+
+def test_clean_book_reuses_rx_and_keeps_transcript(tmp_path, monkeypatch):
+    rx = tmp_path / "RX"
+    rx.mkdir()
+    audio = rx / "01.wav"
+    sf.write(audio, np.ones(9000) * .1, 1000)
+    text = tmp_path / "book.txt"
+    text.write_text("a kis kutya gyorsan szalad haza")
+    monkeypatch.setattr("audiobook_editor.app_job.transcribe", lambda *a, **k: dict(words=[
+        dict(norm=w, text=w, start=i+1, end=i+1.5, probability=.98)
+        for i,w in enumerate(text.read_text().split())]))
+    folder = tmp_path / "Book"
+    args = SimpleNamespace(book=text, chapter=[], inputs=[audio], out=folder / "Book.song",
+                           book_layout=True, pause_model=None)
+    run_job(args)
+    assert {f.name for f in folder.iterdir()} == {"Book.song", "Voicebook"}
+    work = folder / "Voicebook/Book.work"
+    assert len(list(work.glob("*.json"))) == 1
+    assert not (work / "progress.txt").exists()
+
+
+def test_existing_nested_song_blocks_export(tmp_path):
+    import pytest
+    folder = tmp_path / "Book"
+    nested = folder / "Edited"
+    nested.mkdir(parents=True)
+    (nested / "Final.song").write_bytes(b"manual")
+    args = SimpleNamespace(inputs=[], out=folder / "Book.song", book_layout=True)
+    with pytest.raises(FileExistsError):
+        run_job(args)
+    assert list(folder.iterdir()) == [nested]

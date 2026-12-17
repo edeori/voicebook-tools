@@ -33,9 +33,7 @@ def prepare_book(output, inputs):
     project = output.parent
     if project.name != output.stem or output.suffix != ".song":
         raise ValueError("Expected Book/Title/Title.song")
-    for folder in (project.parent / "RX", project.parent / "Serpent Tongue",
-                   project / "History", project / "Cache", project / "Media", project / "Mixdown"):
-        folder.mkdir(parents=True, exist_ok=True)
+    (project / "Voicebook").mkdir(parents=True, exist_ok=True)
     names = set()
     rows = []
     for index, src in enumerate(inputs):
@@ -53,6 +51,7 @@ def prepare_book(output, inputs):
 
 
 def _media(source, folder, name, used):
+    folder.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=folder) as temp:
         candidate = source
         if source.suffix.lower() not in DIRECT:
@@ -75,18 +74,25 @@ def _media(source, folder, name, used):
 
 
 def save_names(project, rows):
-    history = project / "History"
-    with TemporaryDirectory(dir=history) as temp:
+    support = project / "Voicebook"
+    with TemporaryDirectory(dir=support) as temp:
         staged = Path(temp) / "Fajlnevek.csv"
         with staged.open("w", encoding="utf-8-sig", newline="") as stream:
             writer = csv.writer(stream, delimiter=";")
             writer.writerow(["Eredeti fájl", "Studio One forrás"])
             writer.writerows(rows)
-        dest = history / staged.name
+        dest = support / staged.name
         number = 1
         while dest.exists():
             if dest.is_file() and filecmp.cmp(staged, dest, shallow=False):
                 return
             number += 1
-            dest = history / f"Fajlnevek-{number:02d}.csv"
+            dest = support / f"Fajlnevek-{number:02d}.csv"
         _publish(staged, dest)
+
+
+def decision_file(song):
+    """Locate a desktop EDL or a legacy standalone EDL."""
+    legacy = song.with_suffix(".edl.json")
+    grouped = song.parent / "Voicebook" / legacy.name
+    return grouped if grouped.is_file() else legacy

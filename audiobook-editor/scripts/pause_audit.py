@@ -8,6 +8,7 @@ import sys
 import numpy as np
 import soundfile as sf
 
+from audiobook_editor.book_layout import decision_file
 from audiobook_editor.benchmark import read, digest
 from audiobook_editor.take_groups import groups
 from audiobook_editor.take_pairs import label
@@ -53,7 +54,7 @@ def run(root, manual):
     for name in names:
         song=root/(name+".song")
         freeze=read(song.with_suffix(".freeze.json"))
-        edl=song.with_suffix(".edl.json")
+        edl=decision_file(song)
         assert digest(song)==freeze["sha256"] and digest(edl)==freeze["edl"]
         assert digest(manual)==read(song.with_suffix(".score.json"))["manual_sha256"]
         projects.append(read(edl)["tracks"])

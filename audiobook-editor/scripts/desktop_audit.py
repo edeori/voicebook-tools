@@ -5,6 +5,7 @@ from zipfile import ZipFile
 from urllib.parse import unquote
 import numpy as np
 import soundfile as sf
+from audiobook_editor.book_layout import decision_file
 from audiobook_editor.benchmark import read,digest
 from audiobook_editor.training import intersections,merge_intervals
 from audiobook_editor.song_reference import xml
@@ -78,7 +79,7 @@ def run(root,project,song):
         assert read(stamp)["sha256"]==frozen["sha256"] and read(stamp)["edl"]==frozen["edl"]
     else:
         stamp.write_text(json.dumps(frozen,ensure_ascii=False,indent=2))
-    edl=read(project.with_suffix(".edl.json"))
+    edl=read(decision_file(project))
     sources=[Path(t["source_audio"]) for t in edl["tracks"]]
     assert len(sources)==len(read(root/"manifest.json"))
     for s,r in zip(sources,read(root/"manifest.json")):

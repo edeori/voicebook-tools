@@ -115,9 +115,9 @@ def _section(audio, cuts, start, end, begins, finishes, cursor):
     return segments, cursor - tail / rate
 
 
-def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None, cache=None, pickup_evidence=None):
+def auto_cut(paths, output, *, chapters=None, pause_model=None, manuscript=None, cache=None, pickup_evidence=None, sidecar=None):
     """Chapter starts are (1-based file number, source seconds). Default one per file."""
-    sidecar = output.with_suffix(".edl.json")
+    sidecar = sidecar or output.with_suffix(".edl.json")
     if not paths or output.suffix.lower() != ".song":
         raise ValueError("Choose inputs and a .song output")
     if output.exists() or sidecar.exists():

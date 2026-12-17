@@ -3,12 +3,13 @@ from pathlib import Path
 import sys,csv
 from blind_score import check,score,read,ZipFile,xml,sf,_active_edge
 from score_song import excerpts
+from audiobook_editor.book_layout import decision_file
 from audiobook_editor.training_labels import marker_scale
 
 
 def verify_timing(path):
     report=check(path)
-    edl=read(path.with_suffix(".edl.json"))
+    edl=read(decision_file(path))
     assert not report["warnings"] and report["tracks"]==22
     pickups={round(p["project_seconds"],5) for p in edl["pickups"]}
     marks=[(t,n) for t,n in report["markers"] if round(t,5) not in pickups]

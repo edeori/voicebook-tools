@@ -7,14 +7,18 @@ from .asr import transcribe
 
 def run_job(args):
     from .arrangement import auto_cut
-    if args.out.exists() or args.out.with_suffix(".edl.json").exists():
-        raise FileExistsError("Choose a new project name")
     layout = getattr(args, "book_layout", False)
+    support = args.out.parent / "Voicebook" if layout else args.out.parent
+    sidecar = support / args.out.with_suffix(".edl.json").name
+    if sidecar.exists() or args.out.exists() or args.out.with_suffix(".edl.json").exists():
+        raise FileExistsError("Choose a new project name")
     root = args.out.with_suffix(".work")
     inputs = args.inputs
     if layout:
         from .book_layout import prepare_book, save_names
-        root = args.out.parent / "Cache" / root.name
+        root = support / root.name
+        if any(args.out.parent.glob("*.song")) or any(args.out.parent.glob("*/*.song")):
+            raise FileExistsError("This folder already contains a Studio One project")
         rows = prepare_book(args.out, inputs)
         save_names(args.out.parent, rows)
         inputs = [dest for _, dest in rows]
@@ -50,10 +54,14 @@ def run_job(args):
                 temp.replace(cache)
             cache_map[src]=cache
     from .macro_page import export_macro_page
-    export_macro_page(args.out.parent)
+    export_macro_page(support)
     report("PDF alignment · cut selection · Studio One")
     chapters=[(int(i),float(t)) for i,t in (s.split(":") for s in args.chapter or [])]
     result=auto_cut(paths,args.out,chapters=chapters or None,pause_model=args.pause_model,
-                    manuscript=args.book,cache=cache_map)
+                    manuscript=args.book,cache=cache_map,sidecar=sidecar)
     report(f"Studio One · {len(paths)} tracks · {sum(len(t['cuts']) for t in result['tracks'])} cuts")
+    if layout:
+        (root / "progress.txt").unlink(missing_ok=True)
+        if not any(root.iterdir()):
+            root.rmdir()
     return result

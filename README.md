@@ -45,7 +45,7 @@ Choose files or a folder, open **Auto Cut**, review the order and select a searc
 PDF. The list remains scrollable while editing is locked during processing.
 Choose **Book folder** and review the suggested book title and destination before
 clicking **Create .song**. Importing files from `RX` defaults to its parent folder.
-An existing project is preserved by numbering the next project folder and song.
+An existing project is preserved. Choose a different title for an intentional second export.
 
 ```text
 Woman Down - Bukott nő/
@@ -53,19 +53,20 @@ Woman Down - Bukott nő/
   Serpent Tongue/
   Woman Down - Bukott nő/
     Woman Down - Bukott nő.song
-    Woman Down - Bukott nő.edl.json
-    Hangoskonyv.macropage
-    Cache/Woman Down - Bukott nő.work/
-    History/Fajlnevek.csv
-    Media/
-    Mixdown/
+    Voicebook/
+      Woman Down - Bukott nő.edl.json
+      Hangoskonyv.macropage
+      Woman Down - Bukott nő.work/
+      Fajlnevek.csv
 ```
 
 Auto Cut keeps the original audio, manuscript and existing Serpent Tongue projects
-in place. It creates empty RX and Serpent Tongue folders if needed. Keep the
-originals available. Files with standard names are referenced directly. Files
+in place. Keep the originals available. Voicebook contains the original edit
+decisions, file mapping, macro page and any Whisper transcripts needed for later
+comparison with the corrected song. Successful jobs discard the progress file.
+Studio One may create its own Cache and History folders. Files with standard names are referenced directly. Files
 requiring conversion or a new name are stored in Media. For example,
-`01_els%C5%91_fejezet.wav` becomes `01_elso_fejezet.wav`. History/Fajlnevek.csv
+`01_els%C5%91_fejezet.wav` becomes `01_elso_fejezet.wav`. Voicebook/Fajlnevek.csv
 maps each input to its Studio One source. A conflicting media name gets a suffix.
 The desktop launch option `--auto-cut-folder INPUT BOOK_FOLDER` uses this layout.
 An explicit output ending in `.song` preserves the old exact-path behavior.
@@ -76,7 +77,7 @@ Auto Cut opens the Arrangement macro toolbar in exported songs. Studio One
 remembers the selected page in the user profile. In any song, click
 **Macros (Arrangement)** next to **Q**, then choose **Hangoskönyv** on the
 left. If missing, open the gear menu → **Import…** and choose
-`Hangoskonyv.macropage` beside the song. Import once per Studio One profile.
+`Voicebook/Hangoskonyv.macropage` in the project folder. Import once per Studio One profile.
 
 Drag a loop on the timeline ruler. **− Rövidítés** deletes the loop interval
 across tracks, including any audio inside it. Select only silence. **+ Hosszabbítás**

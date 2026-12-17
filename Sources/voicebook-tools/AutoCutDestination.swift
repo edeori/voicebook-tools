@@ -24,17 +24,15 @@ struct AutoCutDestination {
     if name.lowercased().hasSuffix(".song") { name = String(name.dropLast(5)) }
     guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains(":"),
           !["rx", "serpent tongue"].contains(name.lowercased()) else { return nil }
-    var number = 1
-    while true {
-      let version = number == 1 ? name : "\(name) (\(number))"
-      let folder = root.appendingPathComponent(version, isDirectory: true)
-      let song = folder.appendingPathComponent(version + ".song")
-      let edl = folder.appendingPathComponent(version + ".edl.json")
-      if !FileManager.default.fileExists(atPath: song.path)
-          && !FileManager.default.fileExists(atPath: edl.path) {
-        return song
-      }
-      number += 1
+    let folder = root.appendingPathComponent(name, isDirectory: true)
+    let files = FileManager.default
+    if files.fileExists(atPath: folder.path) {
+      guard let entries = try? files.contentsOfDirectory(atPath: folder.path),
+            !entries.contains(where: { $0.lowercased().hasSuffix(".song") }),
+            !files.fileExists(atPath: folder.appendingPathComponent(name + ".edl.json").path),
+            !files.fileExists(atPath: folder.appendingPathComponent("Voicebook/" + name + ".edl.json").path)
+      else { return nil }
     }
+    return folder.appendingPathComponent(name + ".song")
   }
 }

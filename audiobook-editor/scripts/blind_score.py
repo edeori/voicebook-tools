@@ -3,6 +3,7 @@ from pathlib import Path
 import sys,json,csv
 from zipfile import ZipFile
 import soundfile as sf
+from audiobook_editor.book_layout import decision_file
 from audiobook_editor.benchmark import read,digest
 from audiobook_editor.arrangement import _active_edge
 from audiobook_editor.training_labels import verified_edits
@@ -11,7 +12,7 @@ from neural_report import audit
 
 
 def check(project):
-    edl=read(project.with_suffix(".edl.json"))
+    edl=read(decision_file(project))
     with ZipFile(project) as z:
         assert z.testzip() is None
         doc=xml(z,"Song/song.xml")
@@ -42,7 +43,7 @@ def check(project):
                 timing.append([s.name,edge(0,False),edge(1,False)-edge(0,True) if len(seq)>1 else None,edge(-1,True)])
         marks=[(float(m.get("start")),m.get("name")) for m in doc.iter("MarkerEvent") if m.get("markerType")=="0"]
         assert len(marks)==len(edl["markers"])
-    return dict(sha256=digest(project),edl=digest(project.with_suffix(".edl.json")),timing=timing,
+    return dict(sha256=digest(project),edl=digest(decision_file(project)),timing=timing,
                 warnings=edl["warnings"],markers=marks,tracks=len(tracks),pickups=len(edl["pickups"]))
 
 

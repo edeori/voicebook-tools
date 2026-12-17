@@ -54,7 +54,7 @@ struct AutoCutSheet: View {
             VStack(alignment: .leading, spacing: 10) {
               Text("Studio One · Hangoskönyv").font(.headline)
               Text("Open Macros (Arrangement) next to Q and choose Hangoskönyv on the left.")
-              Text("If the page is missing, use the gear menu → Import… and choose Hangoskonyv.macropage beside the exported song.")
+              Text("If the page is missing, use the gear menu → Import… and choose Hangoskonyv.macropage in the exported project’s Voicebook folder.")
               Text("Drag a loop on the ruler. Rövidítés removes the loop interval across tracks. Hosszabbítás inserts that much time.")
               Text("Check that the interval contains only silence before shortening.").bold()
             }
@@ -122,7 +122,7 @@ struct AutoCutSheet: View {
             TextField("Book title", text: $bookTitle)
           }
           Text((activeOutput ?? AutoCutDestination.output(in: bookFolder, title: bookTitle))?.path
-            ?? "Enter a valid book title.")
+            ?? "Choose a valid, unused book title. Existing projects are preserved.")
             .font(.caption).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
         }
         HStack {
@@ -215,7 +215,7 @@ struct AutoCutSheet: View {
     let structured = launchOutput == nil || launchOutput?.hasDirectoryPath == true
     if structured {
       guard let output = AutoCutDestination.output(in: launchOutput ?? bookFolder, title: bookTitle) else {
-        errorText = "Enter a valid book title."
+        errorText = "Choose a valid, unused book title. Existing projects are preserved."
         return
       }
       url = output
@@ -224,7 +224,7 @@ struct AutoCutSheet: View {
       url = launchOutput
     } else { return }
     let folder = url.deletingLastPathComponent()
-    let cache = structured ? folder.appendingPathComponent("Cache") : folder
+    let cache = structured ? folder.appendingPathComponent("Voicebook") : folder
     let progress = cache.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".work")
       .appendingPathComponent("progress.txt")
     status = ""

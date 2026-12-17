@@ -27,7 +27,7 @@ import Testing
     #expect(scroll.documentVisibleRect.minY > 210)
 }
 
-@Test func autoCutBookFolderAndVersions() throws {
+@Test func autoCutBookFolderProtectsExistingProject() throws {
     let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: base) }
     let book = base.appendingPathComponent("Woman Down - Bukott nő", isDirectory: true)
@@ -39,8 +39,10 @@ import Testing
     #expect(song.path == book.path + "/Woman Down - Bukott nő/Woman Down - Bukott nő.song")
     try FileManager.default.createDirectory(at: song.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data().write(to: song)
-    let next = try #require(AutoCutDestination.output(in: book, title: plan.title + ".song"))
-    #expect(next.path == book.path + "/Woman Down - Bukott nő (2)/Woman Down - Bukott nő (2).song")
+    #expect(AutoCutDestination.output(in: book, title: plan.title + ".song") == nil)
+    try FileManager.default.moveItem(at: song, to: song.deletingLastPathComponent().appendingPathComponent("Edited.song"))
+    #expect(AutoCutDestination.output(in: book, title: plan.title) == nil)
+    #expect(AutoCutDestination.output(in: book, title: "Another") != nil)
     #expect(AutoCutDestination.output(in: book, title: "../unsafe") == nil)
     #expect(AutoCutDestination.output(in: book, title: "  ") == nil)
     #expect(AutoCutDestination(source: rx, projectTitle: "Más cím").title == "Más cím")
