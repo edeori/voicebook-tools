@@ -1,4 +1,5 @@
 """Verify the frozen trial before any access to manually edited clips."""
+from audiobook_editor.studio_one import review_in_seconds
 from pathlib import Path
 import sys,json,csv
 from zipfile import ZipFile
@@ -16,6 +17,7 @@ def check(project):
     with ZipFile(project) as z:
         assert z.testzip() is None
         doc=xml(z,"Song/song.xml")
+        review_in_seconds(doc)
         pool=xml(z,"Song/mediapool.xml")
         media={c.get("mediaID"):Path(c.find("Url").get("url")[7:]) for c in pool.iter("AudioClip")}
         tracks=list(doc.iter("MediaTrack"))

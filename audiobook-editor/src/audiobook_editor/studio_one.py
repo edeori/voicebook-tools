@@ -10,6 +10,38 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .macro_page import arrangement_toolbar
 
 
+BASE_BPM = 120
+BEAT_SECONDS = 60 / BASE_BPM
+
+
+def beats(seconds):
+    """Studio One musical time (timeFormat 2) is in quarter notes."""
+    return format(seconds / BEAT_SECONDS, ".15g")
+
+
+def set_file_tempo(clip):
+    for old in clip.findall("AudioTempoMap"):
+        clip.remove(old)
+    tempo = node(clip, "AudioTempoMap", "tempoMap", tempoApproved=1)
+    node(tempo, "AudioTempoMapSegment", offset=0, tempo=BEAT_SECONDS)
+
+
+def review_in_seconds(song):
+    """Normalize a freshly parsed 120 BPM export for existing time-based QC reports."""
+    if any(abs(float(t.get("tempo")) - BEAT_SECONDS) > 1e-8 for t in song.iter("TempoMapSegment")):
+        raise ValueError("Restore the project to 120 BPM before comparing edit times")
+    for tag, event_tag in (("MediaTrack", "AudioEvent"), ("MarkerTrack", "MarkerEvent")):
+        for track in song.iter(tag):
+            scale = {"0": 1, "2": BEAT_SECONDS}[track.get("timeFormat")]
+            for event in track.iter(event_tag):
+                event.set("start", str(float(event.get("start", 0)) * scale))
+                if event_tag == "AudioEvent" and event.get("timeFormat") == "2":
+                    for key in ("length", "offset"):
+                        event.set(key, str(float(event.get(key, 0)) * BEAT_SECONDS))
+                event.set("timeFormat", "0")
+            track.set("timeFormat", "0")
+
+
 def uid():
     return "{" + str(uuid4()).upper() + "}"
 
@@ -42,10 +74,10 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
     main = uid()
     rate = items[0].audio.samplerate
     song = ET.Element("Song")
-    root = node(song, "Attributes", "Root", timeFormat=0, defaultTimeFormat=0)
+    root = node(song, "Attributes", "Root", timeFormat=0, defaultTimeFormat=2, stretch=1)
     context = node(root, "Attributes", "timeContext", sampleRate=rate)
     tempo = node(context, "TempoMap", "tempoMap")
-    node(tempo, "TempoMapSegment", start=0, end="1e200", tempo="0.5", curveType=0)
+    node(tempo, "TempoMapSegment", start=0, end="1e200", tempo=BEAT_SECONDS, curveType=0)
     tracks = node(root, "List", "Tracks")
     mixer = ET.Element("AudioMixer")
     channels = node(mixer, "Attributes", "channels", name="Channels", flags=1)
@@ -64,8 +96,9 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
             trackID=uid(),
             trackNumber=number,
             version=1,
-            timeFormat=0,
-            tempoFollow=0,
+            timeFormat=2,
+            tempoFollow=2,
+            materialMode=0,
             name=label,
             mute=mute,
         )
@@ -91,10 +124,10 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
             "AudioEvent",
             clipID=media_id,
             name=source.stem,
-            timeFormat=0,
-            start=format(start, ".15g"),
-            offset=seconds(offset),
-            length=seconds(length),
+            timeFormat=2,
+            start=beats(start),
+            offset=source_beats(offset),
+            length=source_beats(length),
             speed=1,
         )
 
@@ -120,8 +153,8 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
         if depth is None:
             raise ValueError(f"Unsupported source subtype: {audio.subtype}")
         depths.append(depth)
-        def seconds(frames):
-            return format(frames / rate, ".15g")
+        def source_beats(frames):
+            return beats(frames / rate)
 
         edited = event_list(item.label, number, 0)
         for i, segment in enumerate(segments):
@@ -134,12 +167,13 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
                     event,
                     "Attributes",
                     "volumeCurve",
-                    **{"fadeIn.length": seconds(fade), "fadeOut.length": seconds(next_fade)},
+                    **{"fadeIn.length": source_beats(fade), "fadeOut.length": source_beats(next_fade)},
                 )
         if raw:
             add_event(event_list("Teljes forrás", 2, 1), 0, 0, len(audio))
         clip = node(folder, "AudioClip", mediaID=media_id, useCount=len(segments) + int(raw))
         node(clip, "Url", "path", type=1, url="file://" + str(source.resolve()))
+        set_file_tempo(clip)
         node(
             clip,
             "Attributes",
@@ -149,19 +183,19 @@ def write_arrangement(path, title, items, chapter_marks, duration, *, raw=False)
             numChannels=audio.channels,
             bitDepth=depth,
         )
-    markers = node(tracks, "MarkerTrack", version=1, trackID=uid(), timeFormat=0)
-    node(markers, "MarkerEvent", markerType=2, timeFormat=0, start=0, name="Start")
-    node(markers, "MarkerEvent", markerType=3, timeFormat=0, start=format(duration, ".15g"), name="End")
+    markers = node(tracks, "MarkerTrack", version=1, trackID=uid(), timeFormat=2)
+    node(markers, "MarkerEvent", markerType=2, timeFormat=2, start=0, name="Start")
+    node(markers, "MarkerEvent", markerType=3, timeFormat=2, start=beats(duration), name="End")
     for when, label in chapter_marks:
-        node(markers, "MarkerEvent", markerType=0, timeFormat=0,
-             start=format(when, ".15g"), name=label)
+        node(markers, "MarkerEvent", markerType=0, timeFormat=2,
+             start=beats(when), name=label)
     meta = ET.Element("MetaInformation")
     for key, value in {
         "Document:MimeType": "application/x.presonus-song",
         "Document:FormatVersion": 8,
         "Document:Title": title,
         "Media:SampleRate": items[0].audio.samplerate,
-        "Media:Tempo": 120,
+        "Media:Tempo": BASE_BPM,
         "Media:Length": format(duration, ".15g"),
         "Media:TrackCount": len(items) + int(raw),
         "Media:BitDepth": max(depths),

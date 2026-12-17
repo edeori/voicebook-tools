@@ -7,7 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import soundfile as sf
 
-from .studio_one import node, write_song
+from .studio_one import beats, node, set_file_tempo, write_song
 from .training_labels import anchored
 
 
@@ -126,21 +126,27 @@ def reference_song(item, dest):
                 str(sum(e["file"] == r["file"] for e in events) + int(r["file"] == str(source))),
             )
             clips[r["file"]] = clip
+            set_file_tempo(clip)
             folder.append(clip)
-        event.set("timeFormat", "0")
+        if event.get("timeFormat") == "0":
+            for curve in event.findall("Attributes"):
+                for key in ("fadeIn.length", "fadeOut.length"):
+                    if key in curve.attrib:
+                        curve.set(key, beats(float(curve.get(key))))
+        event.set("timeFormat", "2")
         for k in ("start", "offset", "length"):
-            event.set(k, str(r[k]))
+            event.set(k, beats(r[k]))
         target.append(event)
     next(original.iter("AudioEvent")).set("clipID", clips[str(source)].get("mediaID"))
     markers = next(song.iter("MarkerTrack"))
-    markers.find("MarkerEvent[@markerType='3']").set("start", str(length))
+    markers.find("MarkerEvent[@markerType='3']").set("start", beats(length))
     for chapter in chapters:
         node(
             markers,
             "MarkerEvent",
             markerType=0,
-            timeFormat=0,
-            start=chapter["start"],
+            timeFormat=2,
+            start=beats(chapter["start"]),
             name=chapter["title"],
         )
     docs["metainfo.xml"].find("Attribute[@id='Media:Length']").set("value", str(length))

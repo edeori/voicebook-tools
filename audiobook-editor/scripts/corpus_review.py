@@ -11,7 +11,7 @@ import soundfile as sf
 
 from audiobook_editor.corpus_model import checks_for_review, sentence_audit
 from audiobook_editor.manuscript import alignment, book_tokens
-from audiobook_editor.studio_one import write_song, node
+from audiobook_editor.studio_one import beats, write_song, node
 from audiobook_editor.export import _publish
 from audiobook_editor.song_reference import xml
 
@@ -43,8 +43,8 @@ def marker_song(path, source, checks):
                             markers,
                             "MarkerEvent",
                             markerType=0,
-                            timeFormat=0,
-                            start=row["start"],
+                            timeFormat=2,
+                            start=beats(row["start"]),
                             name=f"{idx}. {title}",
                         )
                     for row in checks["pdf_checks"]:
@@ -52,8 +52,8 @@ def marker_song(path, source, checks):
                             markers,
                             "MarkerEvent",
                             markerType=0,
-                            timeFormat=0,
-                            start=row["start"],
+                            timeFormat=2,
+                            start=beats(row["start"]),
                             name="PDF eltérés",
                         )
                 else:

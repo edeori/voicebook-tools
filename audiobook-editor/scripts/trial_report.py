@@ -1,4 +1,5 @@
 """Write a Hungarian benchmark report and A/B listening project for the three recordings."""
+from audiobook_editor.studio_one import review_in_seconds
 from score_song import compare,score,events,excerpts,xml,intersections,merge_intervals
 import sys,json
 from pathlib import Path
@@ -11,6 +12,7 @@ def verify(p):
     with ZipFile(p) as z:
         assert z.testzip() is None
         doc=xml(z,"Song/song.xml")
+        review_in_seconds(doc)
         tracks=list(doc.iter("MediaTrack"))
         assert len(tracks)==3
         clips={c.get("mediaID"):Path(c.find("Url").get("url")[7:])

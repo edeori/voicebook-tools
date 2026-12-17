@@ -24,6 +24,10 @@ for name in Model-3 Model-4 Model-5e; do
   if cmp -s "$engine/model.json" "$engine/$name.json"; then default_name="$name"; fi
 done
 echo "$default_name" >"$engine/default-model.txt"
+"$engine/bin/python3.12" -IB -c 'from pathlib import Path
+import sys
+from audiobook_editor.macro_page import export_tempo_kit
+export_tempo_kit(Path(sys.argv[1]))' "$image/Studio One Tempo"
 ln -sfn /Applications "$image/Applications"
 chmod -R u+w "$app"
 xattr -cr "$app"

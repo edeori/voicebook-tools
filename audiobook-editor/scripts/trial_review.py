@@ -1,5 +1,6 @@
 """List source discrepancies and their review positions in each exported song."""
 import csv
+from audiobook_editor.studio_one import review_in_seconds
 from trial_report import verify
 from score_song import Path, sys, json, ZipFile, xml, events, intersections, merge_intervals
 from bisect import bisect_right
@@ -34,6 +35,7 @@ if __name__=="__main__":
                 w.writerows(sorted(differences(i,project),key=lambda r:r[2]))
     with ZipFile(folder/"AB-reszletek.song") as z:
         doc=xml(z,"Song/song.xml")
+        review_in_seconds(doc)
         assert z.testzip() is None
         tracks=list(doc.iter("MediaTrack"))
         assert len(tracks)==14

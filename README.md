@@ -92,6 +92,23 @@ The project EDL records the postcheck counts, restored cuts and source windows
 for review. Token counts are alignment diagnostics and do not measure the
 percentage of the book that is audible.
 
+### Tempo and faster review in Studio One 7
+
+Exports set the project and every pool clip to 120 BPM. Audio tracks use
+Timestretch. Events, crossfades and markers use musical time. The WAVs and
+the edit decision list retain their original samples and seconds.
+
+For 120% review set the transport to 144 BPM. Restore **120 BPM** before
+mixdown, timing checks or training. Changing the tempo changes project timing.
+
+The offline disk image includes an optional **Studio One Tempo** folder.
+Copy both .studioonemacro files to the Studio One user Macros folder and
+restart Studio One. Import Hangoskonyv-Tempo.macropage from the Arrangement
+macro toolbar gear. Select **Hangoskönyv tempó**. The two buttons send 24
+increment or decrement commands. These are relative changes for a single
+constant tempo. Check the transport display after each click. Avoid repeated
+clicks, tempo automation and older songs with tracks that lack tempo follow.
+
 ### Studio One 7 macro toolbar
 
 Auto Cut opens the Arrangement macro toolbar in exported songs. Studio One

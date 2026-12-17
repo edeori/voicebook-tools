@@ -7,6 +7,7 @@ import pytest
 import soundfile as sf
 
 from audiobook_editor.cli import main
+from audiobook_editor.studio_one import review_in_seconds
 
 
 def recording(tmp_path, name, rate, stereo=False, cut=False):
@@ -29,14 +30,16 @@ def read_song(path):
     with ZipFile(path) as archive:
         def read(name):
             return ET.fromstring(archive.read(name).replace(b"x:id=", b"role="))
-        tracks = list(read("Song/song.xml").iter("MediaTrack"))
+        song = read("Song/song.xml")
+        review_in_seconds(song)
+        tracks = list(song.iter("MediaTrack"))
         clips = list(read("Song/mediapool.xml").iter("AudioClip"))
         strips = list(read("Devices/audiomixer.xml").iter("AudioTrackChannel"))
         assert len(tracks) == len(clips) == len(strips)
         for t, c, strip in zip(tracks, clips, strips):
             assert t.find("UID").get("uid") == strip.find("UID").get("uid")
             assert all(e.get("clipID") == c.get("mediaID") for e in t.iter("AudioEvent"))
-        marks = {m.get("name"): float(m.get("start")) for m in read("Song/song.xml").iter("MarkerEvent")}
+        marks = {m.get("name"): float(m.get("start")) for m in song.iter("MarkerEvent")}
         return tracks, marks
 
 
@@ -76,3 +79,50 @@ def test_invalid_chapter(tmp_path, time):
     with pytest.raises(SystemExit):
         main(["auto-cut", a, "--chapter", "1:0", "--chapter", time, "--out", str(out)])
     assert not list(tmp_path.glob("*.song")) and not list(tmp_path.glob("*.edl.json"))
+
+
+def test_musical_time_and_file_tempo(tmp_path):
+    a = recording(tmp_path, "first", 48000, cut=True)
+    b = recording(tmp_path, "second", 44100, stereo=True)
+    out = tmp_path / "book.song"
+    main(["auto-cut", a, b, "--out", str(out)])
+    with ZipFile(out) as archive:
+        def read(name):
+            return ET.fromstring(archive.read(name).replace(b"x:id=", b"role="))
+        doc = read("Song/song.xml")
+        clips = list(read("Song/mediapool.xml").iter("AudioClip"))
+        assert len(clips) == 2
+        for clip in clips:
+            tempo = clip.find("AudioTempoMap")
+            assert tempo.get("tempoApproved") == "1"
+            assert tempo.find("AudioTempoMapSegment").attrib == {"offset": "0", "tempo": "0.5"}
+        assert doc.find("Attributes").get("stretch") == "1"
+        assert next(doc.iter("TempoMapSegment")).get("tempo") == "0.5"
+        assert next(doc.iter("MarkerTrack")).get("timeFormat") == "2"
+        rows = json.loads(out.with_suffix(".edl.json").read_text())
+        for track, row in zip(doc.iter("MediaTrack"), rows["tracks"], strict=True):
+            assert track.get("timeFormat") == track.get("tempoFollow") == "2"
+            for ev, seg in zip(track.iter("AudioEvent"), row["keep_segments"], strict=True):
+                assert ev.get("timeFormat") == "2" and ev.get("speed") == "1"
+                assert float(ev.get("start")) * 60/144 == pytest.approx(seg["timeline_seconds"]/1.2)
+                assert float(ev.get("offset")) * row["sample_rate"]/2 == pytest.approx(seg["start_sample"])
+                assert float(ev.get("length")) * row["sample_rate"]/2 == pytest.approx(
+                    seg["end_sample"] - seg["start_sample"])
+        for mark in doc.iter("MarkerEvent"):
+            assert mark.get("timeFormat") == "2"
+            if mark.get("markerType") == "3":
+                assert float(mark.get("start")) * 60/144 == pytest.approx(rows["duration_seconds"]/1.2)
+
+
+def test_tempo_toolbar_references_transport_macros(tmp_path):
+    from base64 import b64decode
+    from audiobook_editor.macro_page import export_tempo_kit
+    export_tempo_kit(tmp_path)
+    with ZipFile(tmp_path/"Hangoskonyv-Tempo.macropage") as archive:
+        page = ET.fromstring(archive.read("macropage.xml"))
+    buttons = page.findall(".//CommandBar.Button[@command.category='Macros']")
+    for button, command in zip(buttons, ["Increment Tempo", "Decrement Tempo"], strict=True):
+        title = b64decode(button.get("command.name").split()[1]).decode()
+        macro = ET.parse(tmp_path/(title+".studioonemacro")).getroot()
+        assert macro.get("title") == title
+        assert [c.attrib for c in macro] == [{"category":"Transport", "name":command}]*24

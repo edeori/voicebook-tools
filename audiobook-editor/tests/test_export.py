@@ -87,14 +87,14 @@ def test_studio_one_source_events(recording):
         song = read("Song/song.xml")
         tracks = list(song.iter("MediaTrack"))
         mark, = [m for m in song.iter("MarkerEvent") if m.get("markerType")=="0"]
-        assert mark.get("name")=="Vágás rg1" and float(mark.get("start"))==0.195
+        assert mark.get("name")=="Vágás rg1" and float(mark.get("start"))==0.390
         clip = next(read("Song/mediapool.xml").iter("AudioClip"))
     assert [t.get("mute") for t in tracks] == ["0","1"]
     edited, raw = [list(t.iter("AudioEvent")) for t in tracks]
     assert [e.get("clipID") for e in edited+raw] == [clip.get("mediaID")]*3
-    assert [tuple(round(float(e.get(k))*1000) for k in ("start","offset","length"))
+    assert [tuple(round(float(e.get(k))*500) for k in ("start","offset","length"))
             for e in edited+raw] == [(0,0,200),(195,400,600),(0,0,len(samples))]
-    assert float(edited[0][0].get("fadeOut.length")) == float(edited[1][0].get("fadeIn.length")) == 0.005
+    assert float(edited[0][0].get("fadeOut.length")) == float(edited[1][0].get("fadeIn.length")) == 0.010
     assert clip.find("Url").get("url") == "file://" + str(out.parent/"source.wav")
 
 
