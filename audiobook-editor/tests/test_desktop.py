@@ -84,7 +84,9 @@ def test_book_layout_and_media_references(tmp_path):
     with ZipFile(folder / "Voicebook/Hangoskonyv.macropage") as archive:
         page = ET.fromstring(archive.read("macropage.xml")).find("CommandBar.Page")
         assert page.get("title") == "Hangoskönyv"
-        assert [(b.get("command.category"), b.get("command.name")) for b in page.iter("CommandBar.Button")] == [
+        buttons = list(page.iter("CommandBar.Button"))
+        assert [b.get("title") for b in buttons[4:]] == ["120%  (+24)", "100%  (-24)"]
+        assert [(b.get("command.category"), b.get("command.name")) for b in buttons[:4]] == [
             ("Edit", "Delete Time in Loop"), ("Edit", "Insert Silence in Loop"),
             ("Edit", "Undo"), ("Edit", "Redo")]
     content = out.read_bytes()

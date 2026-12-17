@@ -32,16 +32,16 @@ def export_tempo_kit(folder: Path):
         ET.indent(root)
         data = ET.tostring(root, encoding="utf-8", xml_declaration=True)
         (folder / (title + ".studioonemacro")).write_bytes(b"\xef\xbb\xbf" + data)
-    export_macro_page(folder, tempo=True)
+    export_macro_page(folder)
 
 
-def export_macro_page(folder: Path, *, tempo=False):
+def export_macro_page(folder: Path):
     """Provide an importable page without changing Studio One's global preferences."""
-    destination = folder / ("Hangoskonyv-Tempo.macropage" if tempo else "Hangoskonyv.macropage")
+    destination = folder / "Hangoskonyv.macropage"
     if destination.exists():
         return
     root = ET.Element("CommandBar.Root")
-    page = ET.SubElement(root, "CommandBar.Page", revision="1", title="Hangoskönyv tempó" if tempo else "Hangoskönyv")
+    page = ET.SubElement(root, "CommandBar.Page", revision="1", title="Hangoskönyv")
     groups = [
         ("Szünet a Loop hosszával", [
             ("− Rövidítés", "Delete Time in Loop"),
@@ -55,13 +55,12 @@ def export_macro_page(folder: Path, *, tempo=False):
             ET.SubElement(group, "CommandBar.Button", {
                 "type": "Button", "command.category": "Edit", "command.name": command, "title": label,
             })
-    if tempo:
-        group = ET.SubElement(page, "CommandBar.Group", revision="1", title="120 ↔ 144 BPM")
-        for title, _, label in TEMPO_COMMANDS:
-            ET.SubElement(group, "CommandBar.Button", {
-                "type": "Button", "command.category": "Macros",
-                "command.name": "Macro " + b64encode(title.encode()).decode(), "title": label,
-            })
+    group = ET.SubElement(page, "CommandBar.Group", revision="1", title="120 ↔ 144 BPM")
+    for title, _, label in TEMPO_COMMANDS:
+        ET.SubElement(group, "CommandBar.Button", {
+            "type": "Button", "command.category": "Macros",
+            "command.name": "Macro " + b64encode(title.encode()).decode(), "title": label,
+        })
     ET.indent(root)
     with TemporaryDirectory(dir=folder) as temp:
         staged = Path(temp) / destination.name

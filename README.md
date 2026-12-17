@@ -103,8 +103,8 @@ mixdown, timing checks or training. Changing the tempo changes project timing.
 
 The offline disk image includes an optional **Studio One Tempo** folder.
 Copy both .studioonemacro files to the Studio One user Macros folder and
-restart Studio One. Import Hangoskonyv-Tempo.macropage from the Arrangement
-macro toolbar gear. Select **Hangoskönyv tempó**. The two buttons send 24
+restart Studio One. Import Hangoskonyv.macropage from the Arrangement
+macro toolbar gear. Select **Hangoskönyv**. The two tempo buttons send 24
 increment or decrement commands. These are relative changes for a single
 constant tempo. Check the transport display after each click. Avoid repeated
 clicks, tempo automation and older songs with tracks that lack tempo follow.

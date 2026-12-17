@@ -118,9 +118,13 @@ def test_tempo_toolbar_references_transport_macros(tmp_path):
     from base64 import b64decode
     from audiobook_editor.macro_page import export_tempo_kit
     export_tempo_kit(tmp_path)
-    with ZipFile(tmp_path/"Hangoskonyv-Tempo.macropage") as archive:
+    assert list(tmp_path.glob("*.macropage")) == [tmp_path/"Hangoskonyv.macropage"]
+    with ZipFile(tmp_path/"Hangoskonyv.macropage") as archive:
         page = ET.fromstring(archive.read("macropage.xml"))
-    buttons = page.findall(".//CommandBar.Button[@command.category='Macros']")
+    toolbar, = page.findall("CommandBar.Page")
+    assert toolbar.get("title") == "Hangoskönyv"
+    assert len(list(toolbar.iter("CommandBar.Button"))) == 6
+    buttons = toolbar.findall(".//CommandBar.Button[@command.category='Macros']")
     for button, command in zip(buttons, ["Increment Tempo", "Decrement Tempo"], strict=True):
         title = b64decode(button.get("command.name").split()[1]).decode()
         macro = ET.parse(tmp_path/(title+".studioonemacro")).getroot()

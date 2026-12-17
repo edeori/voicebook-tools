@@ -24,6 +24,7 @@ for name in Model-3 Model-4 Model-5e; do
   if cmp -s "$engine/model.json" "$engine/$name.json"; then default_name="$name"; fi
 done
 echo "$default_name" >"$engine/default-model.txt"
+rm -f "$image/Studio One Tempo/Hangoskonyv-Tempo.macropage"
 "$engine/bin/python3.12" -IB -c 'from pathlib import Path
 import sys
 from audiobook_editor.macro_page import export_tempo_kit
